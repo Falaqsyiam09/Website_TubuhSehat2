@@ -1235,6 +1235,69 @@ th {
   font-size: 0.82rem;
 }
 
+.legal-shell {
+  max-width: 900px;
+  padding-block: clamp(28px, 5vw, 64px);
+}
+.legal-card {
+  padding: clamp(22px, 5vw, 48px);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 0 16px 48px #182d2410;
+}
+.legal-card h1,
+.legal-card h2 {
+  font-family: var(--head);
+  line-height: 1.2;
+}
+.legal-card h1 {
+  margin: 0 0 8px;
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+.legal-card h2 {
+  margin: 30px 0 10px;
+  font-size: 1.5rem;
+}
+.legal-card h3 {
+  margin: 22px 0 8px;
+  font-size: 1.08rem;
+}
+.legal-card p,
+.legal-card li {
+  color: var(--muted);
+}
+.legal-card li + li {
+  margin-top: 8px;
+}
+.legal-meta {
+  margin: 0 0 26px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.legal-card a {
+  color: var(--green);
+  text-underline-offset: 3px;
+}
+.legal-back {
+  display: inline-flex;
+  margin-bottom: 20px;
+  color: var(--brand);
+  font-weight: 650;
+  text-decoration: none;
+}
+.legal-back:hover {
+  text-decoration: underline;
+}
+.legal-language {
+  margin-top: 38px;
+  padding-top: 26px;
+  border-top: 1px solid var(--line);
+}
+.legal-contact {
+  overflow-wrap: anywhere;
+}
+
 /* Grafik pertumbuhan dan panel peringatan dini. */
 .growth-charts {
   margin-top: 28px;
