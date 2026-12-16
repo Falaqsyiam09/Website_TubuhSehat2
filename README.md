@@ -48,6 +48,15 @@ Vercel menjalankan API sebagai fungsi serverless, jadi akun tidak bisa disimpan 
 
 Jangan masukkan nilai rahasia ke GitHub. Simpan hanya di Vercel Environment Variables atau file `.env` lokal yang tidak di-commit.
 
+### Privacy Policy dan Terms of Service
+
+Halaman publik tersedia di `/privacy.html` dan `/terms.html`. Untuk Google Auth Platform, gunakan:
+
+- Application privacy policy link: `https://website-tubuh-sehat2.vercel.app/privacy.html`
+- Application terms of service link: `https://website-tubuh-sehat2.vercel.app/terms.html`
+
+Perbarui tautan tersebut jika domain production berubah.
+
 ### Memindahkan akun dari SQLite lokal
 
 Jika ingin mempertahankan akun lokal, setelah menyiapkan `.env` berisi `DATABASE_URL`, jalankan:
