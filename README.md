@@ -6,9 +6,10 @@ Website edukasi gizi keluarga dan alat bantu skrining pertumbuhan anak usia 0–
 
 - `index.html` — antarmuka, bahasa Indonesia/Inggris, kalkulator, pemantauan, grafik, dan panduan.
 - `style.css` — tampilan responsif, tema terang/gelap, foto, dan animasi.
-- `server.js` — server Node.js, tabel rujukan antropometri Kemenkes, endpoint skrining, grafik, autentikasi, serta penyimpanan akun dan sesi di SQLite.
-- `package.json` — perintah untuk menjalankan aplikasi dan kebutuhan runtime Node.js.
-- `render.yaml` — konfigurasi awal untuk deployment di Render.
+- `server.js` — server Node.js lokal, endpoint skrining dan autentikasi.
+- `api/[...path].js` — endpoint serverless untuk Vercel.
+- `database.js` dan `schema.sql` — penyimpanan SQLite lokal atau PostgreSQL di Neon.
+- `package.json` — perintah aplikasi dan dependensi runtime.
 
 ## Menjalankan di komputer
 
@@ -32,23 +33,30 @@ Untuk domain publik, isi `APP_ORIGIN` dengan alamat HTTPS situs. Tambahkan alama
 
 Panduan resmi tersedia di [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect).
 
-## Mempublikasikan agar bisa dibuka orang lain
+## Deploy ke Vercel
 
-Aplikasi ini membutuhkan **Web Service Node.js**. Akun dan sesi disimpan di SQLite, secara default pada folder `data/`. Untuk akun sungguhan, gunakan penyimpanan persisten. Di Render, pasang persistent disk pada layanan yang mendukungnya, misalnya di `/var/data`, lalu atur `AUTH_DATA_DIR=/var/data/tubuhsehat`. Template `render.yaml` bawaan menggunakan paket gratis dengan penyimpanan sementara dan cocok untuk demo. Pada konfigurasi itu akun dapat hilang ketika layanan dimulai ulang atau di-deploy ulang. [Penyimpanan persisten di Render](https://render.com/docs/disks)
+Vercel menjalankan API sebagai fungsi serverless, jadi akun tidak bisa disimpan di SQLite lokal. Project ini memakai PostgreSQL terkelola di Neon untuk akun dan sesi; riwayat pengukuran tetap disimpan di browser pengguna.
 
-1. Buat repository baru di GitHub, lalu unggah seluruh isi folder ini.
-2. Buat akun/masuk ke Render dan pilih **New → Web Service**.
-3. Hubungkan repository GitHub yang berisi TubuhSehat.
-4. Atur:
-   - Runtime/Language: `Node`
-   - Build command: `npm install`
-   - Start command: `npm start`
-   - Health check path: `/`
-5. Klik **Deploy Web Service**. Setelah proses selesai, Render memberi alamat publik `*.onrender.com` yang dapat dibagikan.
+1. Buat database PostgreSQL di [Neon](https://neon.tech/) dan salin connection string pooled dari dashboard Neon.
+2. Di Vercel, pilih **Add New → Project**, impor repository GitHub ini, dan deploy dengan pengaturan bawaan. `api/[...path].js` menangani endpoint API; file HTML dan CSS disajikan sebagai aset statis.
+3. Di pengaturan project Vercel, tambahkan Environment Variables:
+   - `DATABASE_URL` — connection string Neon (gunakan pooled connection string).
+   - `APP_ORIGIN` — URL publik situs, misalnya `https://nama-project.vercel.app`. Untuk domain sendiri, gunakan domain tersebut.
+   - `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` — opsional, jika login Google diaktifkan.
+4. Setelah mengubah variabel, redeploy. Tabel akun dan sesi akan dibuat otomatis saat API pertama kali terhubung ke Neon.
+5. Untuk login Google, tambahkan `APP_ORIGIN/api/auth/google/callback` ke **Authorized redirect URIs** pada Google OAuth Client.
 
-Untuk demo, **New → Blueprint** juga dapat membaca konfigurasi dari `render.yaml`. Atur versi Node, variabel Google, dan alamat publik sesuai langkah di atas.
+Jangan masukkan nilai rahasia ke GitHub. Simpan hanya di Vercel Environment Variables atau file `.env` lokal yang tidak di-commit.
 
-Catatan: paket gratis Render dapat menghentikan layanan sementara setelah tidak aktif; kunjungan pertama sesudahnya mungkin membutuhkan waktu untuk aktif kembali.
+### Memindahkan akun dari SQLite lokal
+
+Jika ingin mempertahankan akun lokal, setelah menyiapkan `.env` berisi `DATABASE_URL`, jalankan:
+
+```sh
+node scripts/import-users.js lokasi/accounts.sqlite3
+```
+
+Jalankan sekali saja untuk setiap database sumber. Riwayat pengukuran browser tidak ikut dipindahkan.
 
 ## Data akun
 

@@ -4,6 +4,7 @@
 const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { one, transaction } = require('./database');
 
 // Reference: Permenkes RI No. 2/2020, Appendix tables 2–5 and 9–12.
 // https://jdih.kemkes.go.id/storage/documents/pdfs/2020permenkes002.pdf
@@ -695,18 +696,22 @@ function growthReferences(sex) {
   };
 }
 
-// Akun dan sesi disimpan di SQLite. Riwayat pengukuran tetap berada di browser.
-const { DatabaseSync } = require('node:sqlite');
-const { mkdirSync, existsSync } = require('node:fs');
 const { randomBytes, randomUUID, createHash, scrypt, timingSafeEqual } = require('node:crypto');
 const deriveKey = require('node:util').promisify(scrypt);
+const { existsSync } = require('node:fs');
 const envFile = path.join(__dirname, '.env');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
 const portArg = process.argv.indexOf('--port');
 const port = Number(process.env.PORT || (portArg >= 0 && process.argv[portArg + 1]) || 3000);
-const origin = new URL(process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:' + port).origin;
+const vercelHost = process.env.VERCEL_ENV === 'production'
+  ? process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
+  : process.env.VERCEL_URL;
+const defaultOrigin = vercelHost
+  ? 'https://' + vercelHost
+  : process.env.RENDER_EXTERNAL_URL || 'http://localhost:' + port;
+const origin = new URL(process.env.APP_ORIGIN || defaultOrigin).origin;
 const secureCookie = origin.startsWith('https://');
 if (!secureCookie && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname)) {
   throw new Error('Gunakan HTTPS untuk APP_ORIGIN di luar localhost.');
@@ -720,31 +725,6 @@ const emailValue = (v) => typeof v === 'string' ? v.trim().toLowerCase() : '';
 const validEmail = (v) => v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const json = (res, status, value) => respond(res, status, 'application/json; charset=utf-8', JSON.stringify(value));
 
-let accountDb;
-function database() {
-  if (accountDb) return accountDb;
-  const directory = process.env.AUTH_DATA_DIR || path.join(__dirname, 'data');
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(path.join(directory, 'accounts.sqlite3'));
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 5000;
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL,
-      salt TEXT, password_hash TEXT, google_sub TEXT UNIQUE
-    );
-    CREATE TABLE IF NOT EXISTS sessions (
-      hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires);
-    CREATE TABLE IF NOT EXISTS flows (
-      state TEXT PRIMARY KEY, binding TEXT NOT NULL, nonce TEXT NOT NULL, verifier TEXT NOT NULL,
-      session_hash TEXT, mode TEXT NOT NULL, expires INTEGER NOT NULL
-    );
-  `);
-  accountDb = db;
-  return db;
-}
 function cookieName(key) {
   return (secureCookie ? '__Host-' : '') + 'tubuh_' + key;
 }
@@ -756,35 +736,32 @@ function setCookie(res, key, value, ttl) {
   const cookie = cookieName(key) + '=' + value + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + ttl + (secureCookie ? '; Secure' : '');
   res.appendHeader('Set-Cookie', cookie);
 }
-function currentUser(req) {
+async function currentUser(req) {
   const session = readCookie(req, 'session');
   if (!session) return null;
-  return database().prepare(`SELECT u.* FROM users u JOIN sessions s ON s.user_id = u.id
-    WHERE s.hash = ? AND s.expires > ?`).get(digest(session), seconds()) || null;
+  return await one(`SELECT u.* FROM users u JOIN sessions s ON s.user_id = u.id
+    WHERE s.hash = $1 AND s.expires > $2`, digest(session), seconds()) || null;
 }
 function publicUser(u) {
   return u && { id: u.id, name: u.name, email: u.email, emailLogin: !!u.password_hash, googleLogin: !!u.google_sub };
 }
-function startSession(req, res, userId) {
-  const db = database();
+async function startSession(req, res, userId) {
   const raw = token();
-  db.prepare('DELETE FROM sessions WHERE hash = ? OR expires <= ?').run(digest(readCookie(req, 'session')), seconds());
-  db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(raw), userId, seconds() + SESSION_SECONDS);
+  await transaction(async query => {
+    await query('DELETE FROM sessions WHERE hash = $1 OR expires <= $2', digest(readCookie(req, 'session')), seconds());
+    await query('INSERT INTO sessions (hash, user_id, expires) VALUES ($1, $2, $3)', digest(raw), userId, seconds() + SESSION_SECONDS);
+  });
   setCookie(res, 'session', raw, SESSION_SECONDS);
 }
-const attempts = new Map();
-function limited(key, maximum) {
+async function limited(key, maximum) {
   const now = seconds();
-  let item = attempts.get(key);
-  if (!item || item.until <= now) {
-    item = { count: 0, until: now + 900 };
-    attempts.set(key, item);
-  }
-  return ++item.count > maximum;
+  const result = await one(`INSERT INTO auth_attempts (key, count, expires) VALUES ($1, 1, $2)
+    ON CONFLICT(key) DO UPDATE SET
+      count = CASE WHEN auth_attempts.expires <= $3 THEN 1 ELSE auth_attempts.count + 1 END,
+      expires = CASE WHEN auth_attempts.expires <= $3 THEN $2 ELSE auth_attempts.expires END
+    RETURNING count`, key, now + 900, now);
+  return result.count > maximum;
 }
-setInterval(() => {
-  for (const [key, item] of attempts) if (item.until <= seconds()) attempts.delete(key);
-}, 60000).unref();
 async function passwordKey(password, salt) {
   return deriveKey(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 });
 }
@@ -796,36 +773,34 @@ async function emailAuth(req, res, data, register) {
       (register && (!name || name.length > 80 || password.length < 8 || password !== data.confirm))) {
     return json(res, 400, { error: 'invalid_fields' });
   }
-  if (limited('mail:' + email, 12)) return json(res, 429, { error: 'wait' });
-  const db = database();
+  if (await limited('mail:' + email, 12)) return json(res, 429, { error: 'wait' });
   let user;
   if (register) {
     const salt = randomBytes(16).toString('hex');
     const hash = (await passwordKey(password, salt)).toString('hex');
     const id = randomUUID();
-    const created = db.prepare('INSERT INTO users (id, name, email, salt, password_hash) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')
-      .run(id, name, email, salt, hash);
-    if (!created.changes) return json(res, 409, { error: 'email_taken' });
-    user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    user = await one(`INSERT INTO users (id, name, email, salt, password_hash)
+      VALUES ($1, $2, $3, $4, $5) ON CONFLICT(email) DO NOTHING RETURNING *`, id, name, email, salt, hash);
+    if (!user) return json(res, 409, { error: 'email_taken' });
   } else {
-    user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    user = await one('SELECT * FROM users WHERE email = $1', email);
     const key = await passwordKey(password, user?.salt || 'unavailable-account');
     if (!user?.password_hash || !timingSafeEqual(key, Buffer.from(user.password_hash, 'hex'))) {
       return json(res, 401, { error: 'invalid_login' });
     }
   }
-  attempts.delete('mail:' + email);
-  startSession(req, res, user.id);
+  await one('DELETE FROM auth_attempts WHERE key = $1 RETURNING key', 'mail:' + email);
+  await startSession(req, res, user.id);
   return json(res, register ? 201 : 200, { user: publicUser(user) });
 }
-function startGoogle(req, res, mode) {
+async function startGoogle(req, res, mode) {
   if (!googleEnabled) return json(res, 503, { error: 'google_off' });
   if (!['login', 'register', 'link'].includes(mode)) return json(res, 400, { error: 'invalid_fields' });
-  if (mode === 'link' && !currentUser(req)) return json(res, 401, { error: 'login_required' });
-  const db = database();
+  if (mode === 'link' && !(await currentUser(req))) return json(res, 401, { error: 'login_required' });
   const state = token(), binding = token(), nonce = token(), verifier = token();
-  db.prepare('DELETE FROM flows WHERE expires <= ?').run(seconds());
-  db.prepare('INSERT INTO flows VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+  await one('DELETE FROM flows WHERE expires <= $1 RETURNING state', seconds());
+  await one(`INSERT INTO flows (state, binding, nonce, verifier, session_hash, mode, expires)
+    VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING state`,
     state, digest(binding), nonce, verifier, mode === 'link' ? digest(readCookie(req, 'session')) : null, mode, seconds() + 600
   );
   setCookie(res, 'oauth', binding, 600);
@@ -841,9 +816,8 @@ function googleRedirect(res, destination, outcome) {
   res.end();
 }
 async function finishGoogle(req, res, params) {
-  const db = database();
-  const flow = db.prepare('DELETE FROM flows WHERE state = ? AND binding = ? AND expires > ? RETURNING *')
-    .get(params.get('state') || '', digest(readCookie(req, 'oauth')), seconds());
+  const flow = await one('DELETE FROM flows WHERE state = $1 AND binding = $2 AND expires > $3 RETURNING *',
+    params.get('state') || '', digest(readCookie(req, 'oauth')), seconds());
   if (!flow || !googleEnabled) return googleRedirect(res, 'login', 'expired');
   setCookie(res, 'oauth', '', 0);
   const dest = flow.mode === 'link' ? 'account' : flow.mode;
@@ -869,23 +843,24 @@ async function finishGoogle(req, res, params) {
         typeof claims.sub !== 'string' || !claims.sub || claims.email_verified !== true || !validEmail(email)) {
       throw Error('claims');
     }
-    let user = db.prepare('SELECT * FROM users WHERE google_sub = ?').get(claims.sub);
+    let user = await one('SELECT * FROM users WHERE google_sub = $1', claims.sub);
     if (flow.mode === 'link') {
-      const signedIn = currentUser(req);
+      const signedIn = await currentUser(req);
       if (!signedIn || flow.session_hash !== digest(readCookie(req, 'session'))) return googleRedirect(res, 'login', 'expired');
       if (email !== signedIn.email || (user && user.id !== signedIn.id) || (signedIn.google_sub && signedIn.google_sub !== claims.sub)) {
         return googleRedirect(res, 'account', 'mismatch');
       }
-      db.prepare('UPDATE users SET google_sub = ? WHERE id = ?').run(claims.sub, signedIn.id);
+      await one('UPDATE users SET google_sub = $1 WHERE id = $2 RETURNING id', claims.sub, signedIn.id);
       user = signedIn;
     } else if (!user) {
-      if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) return googleRedirect(res, 'login', 'link_first');
+      if (await one('SELECT id FROM users WHERE email = $1', email)) return googleRedirect(res, 'login', 'link_first');
       const id = randomUUID();
       const name = (typeof claims.name === 'string' && claims.name.trim().slice(0, 80)) || email.split('@')[0];
-      db.prepare('INSERT INTO users (id, name, email, google_sub) VALUES (?, ?, ?, ?)').run(id, name, email, claims.sub);
+      await one('INSERT INTO users (id, name, email, google_sub) VALUES ($1, $2, $3, $4) RETURNING id',
+        id, name, email, claims.sub);
       user = { id };
     }
-    startSession(req, res, user.id);
+    await startSession(req, res, user.id);
     return googleRedirect(res, 'account', 'ok');
   } catch {
     return googleRedirect(res, dest, 'google_error');
@@ -893,31 +868,29 @@ async function finishGoogle(req, res, params) {
 }
 async function authRequest(req, res, pathname) {
   if (req.method === 'GET' && pathname === '/api/auth/session') {
-    return json(res, 200, { user: publicUser(currentUser(req)), googleEnabled });
+    return json(res, 200, { user: publicUser(await currentUser(req)), googleEnabled });
   }
   if (req.method === 'GET' && pathname === '/api/auth/google/callback') {
     return finishGoogle(req, res, new URL(req.url, origin).searchParams);
   }
   if (req.method !== 'POST') return json(res, 405, { error: 'method' });
-  if (req.headers.origin !== origin) return json(res, 403, { error: 'origin' });
+  const forwardedHost = req.headers['x-forwarded-host'] || req.headers.host;
+  const forwardedProto = (req.headers['x-forwarded-proto'] || (secureCookie ? 'https' : 'http')).split(',')[0].trim();
+  let requestOrigin = '';
+  try { requestOrigin = new URL(forwardedProto + '://' + forwardedHost).origin; } catch {}
+  if (!req.headers.origin || req.headers.origin !== requestOrigin) return json(res, 403, { error: 'origin' });
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res, 415, { error: 'json' });
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > 4096) return json(res, 413, { error: 'invalid_fields' });
-    chunks.push(chunk);
-  }
-  let data;
-  try { data = JSON.parse(Buffer.concat(chunks).toString()); } catch {}
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return json(res, 400, { error: 'invalid_fields' });
+  const parsed = await readJsonBody(req, 4096);
+  if (parsed?.tooLarge) return json(res, 413, { error: 'invalid_fields' });
+  if (!parsed) return json(res, 400, { error: 'invalid_fields' });
+  const data = parsed.data;
   if (pathname === '/api/auth/logout') {
-    database().prepare('DELETE FROM sessions WHERE hash = ?').run(digest(readCookie(req, 'session')));
+    await one('DELETE FROM sessions WHERE hash = $1 RETURNING hash', digest(readCookie(req, 'session')));
     setCookie(res, 'session', '', 0);
     setCookie(res, 'oauth', '', 0);
     return json(res, 200, { user: null });
   }
-  if (limited('ip:' + req.socket.remoteAddress, 150)) return json(res, 429, { error: 'wait' });
+  if (await limited('ip:' + (req.headers['x-forwarded-for'] || req.socket.remoteAddress), 150)) return json(res, 429, { error: 'wait' });
   if (pathname === '/api/auth/google/start') return startGoogle(req, res, data.mode);
   if (pathname === '/api/auth/login' || pathname === '/api/auth/register') return emailAuth(req, res, data, pathname.endsWith('/register'));
   return json(res, 404, { error: 'not_found' });
@@ -938,20 +911,47 @@ function respond(res, status, type, body) {
   res.end(body);
 }
 
+async function readJsonBody(req, limit) {
+  let raw;
+  if (req.body !== undefined) {
+    if (Buffer.isBuffer(req.body) || typeof req.body === 'string') {
+      raw = Buffer.from(req.body);
+    } else {
+      raw = Buffer.from(JSON.stringify(req.body));
+    }
+    if (raw.length > limit) return { tooLarge: true };
+    if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+      return !Array.isArray(req.body) ? { data: req.body } : null;
+    }
+  } else {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > limit) return { tooLarge: true };
+      chunks.push(chunk);
+    }
+    raw = Buffer.concat(chunks);
+  }
+  try {
+    const data = JSON.parse(raw.toString());
+    return data && typeof data === 'object' && !Array.isArray(data) ? { data } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function handle(req, res) {
   const urlPath = req.url.split('?')[0];
   if (urlPath.startsWith('/api/auth/')) return authRequest(req, res, urlPath);
   if (req.method === 'POST' && urlPath === '/api/status') {
     if (req.headers['content-type']?.split(';')[0] !== 'application/json')
       return respond(res, 415, 'application/json', '{"error":"json_required"}');
-    let body = '';
-    for await (const chunk of req) {
-      if (Buffer.byteLength(body) + chunk.length > 2048)
-        return respond(res, 413, 'application/json', '{"error":"payload_too_large"}');
-      body += chunk.toString();
-    }
+    const parsed = await readJsonBody(req, 2048);
+    if (parsed?.tooLarge) return respond(res, 413, 'application/json', '{"error":"payload_too_large"}');
     try {
-      const data = JSON.parse(body);
+      if (!parsed) throw new RangeError('invalidMeasurement');
+      const data = parsed.data;
       if (data.height < 25 || data.height > 160 || data.weight < 0.01 || data.weight > 100)
         throw new RangeError('invalidMeasurement');
       if (data.muac !== null && data.muac !== undefined && data.muac !== '' && (data.muac < 5 || data.muac > 30))
