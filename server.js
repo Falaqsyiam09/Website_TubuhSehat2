@@ -1,0 +1,1000 @@
+'use strict';
+// Buka folder di VS Code, lalu jalankan: node server.js
+// Data pengukuran diproses di memori. Riwayat hanya disimpan di browser pengguna.
+const http = require('node:http');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+// Reference: Permenkes RI No. 2/2020, Appendix tables 2–5 and 9–12.
+// https://jdih.kemkes.go.id/storage/documents/pdfs/2020permenkes002.pdf
+// Height-for-age rows: completed months 0–59; columns −3, −2, +3 SD (cm).
+// Weight rows: 0.5 cm apart, starting at 45 cm lying or 65 cm standing;
+// columns −3, −2, +1, +2, +3 SD (kg). Table values are already rounded.
+const growthReference = {
+  m: {
+    heightForAge: [
+      [44.2, 46.1, 55.6],
+      [48.9, 50.8, 60.6],
+      [52.4, 54.4, 64.4],
+      [55.3, 57.3, 67.6],
+      [57.6, 59.7, 70.1],
+      [59.6, 61.7, 72.2],
+      [61.2, 63.3, 74.0],
+      [62.7, 64.8, 75.7],
+      [64.0, 66.2, 77.2],
+      [65.2, 67.5, 78.7],
+      [66.4, 68.7, 80.1],
+      [67.6, 69.9, 81.5],
+      [68.6, 71.0, 82.9],
+      [69.6, 72.1, 84.2],
+      [70.6, 73.1, 85.5],
+      [71.6, 74.1, 86.7],
+      [72.5, 75.0, 88.0],
+      [73.3, 76.0, 89.2],
+      [74.2, 76.9, 90.4],
+      [75.0, 77.7, 91.5],
+      [75.8, 78.6, 92.6],
+      [76.5, 79.4, 93.8],
+      [77.2, 80.2, 94.9],
+      [78.0, 81.0, 95.9],
+      [78.0, 81.0, 96.3],
+      [78.6, 81.7, 97.3],
+      [79.3, 82.5, 98.3],
+      [79.9, 83.1, 99.3],
+      [80.5, 83.8, 100.3],
+      [81.1, 84.5, 101.2],
+      [81.7, 85.1, 102.1],
+      [82.3, 85.7, 103.0],
+      [82.8, 86.4, 103.9],
+      [83.4, 86.9, 104.8],
+      [83.9, 87.5, 105.6],
+      [84.4, 88.1, 106.4],
+      [85.0, 88.7, 107.2],
+      [85.5, 89.2, 108.0],
+      [86.0, 89.8, 108.8],
+      [86.5, 90.3, 109.5],
+      [87.0, 90.9, 110.3],
+      [87.5, 91.4, 111.0],
+      [88.0, 91.9, 111.7],
+      [88.4, 92.4, 112.5],
+      [88.9, 93.0, 113.2],
+      [89.4, 93.5, 113.9],
+      [89.8, 94.0, 114.6],
+      [90.3, 94.4, 115.2],
+      [90.7, 94.9, 115.9],
+      [91.2, 95.4, 116.6],
+      [91.6, 95.9, 117.3],
+      [92.1, 96.4, 117.9],
+      [92.5, 96.9, 118.6],
+      [93.0, 97.4, 119.2],
+      [93.4, 97.8, 119.9],
+      [93.9, 98.3, 120.6],
+      [94.3, 98.8, 121.2],
+      [94.7, 99.3, 121.9],
+      [95.2, 99.7, 122.6],
+      [95.6, 100.2, 123.2],
+    ],
+    weightForLength: [
+      [1.9, 2.0, 2.7, 3.0, 3.3],
+      [1.9, 2.1, 2.8, 3.1, 3.4],
+      [2.0, 2.2, 2.9, 3.1, 3.5],
+      [2.1, 2.3, 3.0, 3.2, 3.6],
+      [2.1, 2.3, 3.0, 3.3, 3.7],
+      [2.2, 2.4, 3.1, 3.4, 3.8],
+      [2.3, 2.5, 3.2, 3.6, 3.9],
+      [2.3, 2.6, 3.3, 3.7, 4.0],
+      [2.4, 2.6, 3.4, 3.8, 4.2],
+      [2.5, 2.7, 3.5, 3.9, 4.3],
+      [2.6, 2.8, 3.6, 4.0, 4.4],
+      [2.7, 2.9, 3.8, 4.1, 4.5],
+      [2.7, 3.0, 3.9, 4.2, 4.7],
+      [2.8, 3.1, 4.0, 4.4, 4.8],
+      [2.9, 3.2, 4.1, 4.5, 5.0],
+      [3.0, 3.3, 4.2, 4.6, 5.1],
+      [3.1, 3.4, 4.4, 4.8, 5.3],
+      [3.2, 3.5, 4.5, 4.9, 5.4],
+      [3.3, 3.6, 4.7, 5.1, 5.6],
+      [3.4, 3.7, 4.8, 5.3, 5.8],
+      [3.6, 3.8, 5.0, 5.4, 6.0],
+      [3.7, 4.0, 5.1, 5.6, 6.1],
+      [3.8, 4.1, 5.3, 5.8, 6.3],
+      [3.9, 4.2, 5.4, 5.9, 6.5],
+      [4.0, 4.3, 5.6, 6.1, 6.7],
+      [4.1, 4.5, 5.7, 6.3, 6.9],
+      [4.3, 4.6, 5.9, 6.4, 7.1],
+      [4.4, 4.7, 6.1, 6.6, 7.2],
+      [4.5, 4.8, 6.2, 6.8, 7.4],
+      [4.6, 5.0, 6.4, 7.0, 7.6],
+      [4.7, 5.1, 6.5, 7.1, 7.8],
+      [4.8, 5.2, 6.7, 7.3, 8.0],
+      [4.9, 5.3, 6.8, 7.4, 8.1],
+      [5.0, 5.4, 7.0, 7.6, 8.3],
+      [5.1, 5.6, 7.1, 7.7, 8.5],
+      [5.2, 5.7, 7.2, 7.9, 8.6],
+      [5.3, 5.8, 7.4, 8.0, 8.8],
+      [5.4, 5.9, 7.5, 8.2, 8.9],
+      [5.5, 6.0, 7.6, 8.3, 9.1],
+      [5.6, 6.1, 7.8, 8.5, 9.3],
+      [5.7, 6.2, 7.9, 8.6, 9.4],
+      [5.8, 6.3, 8.0, 8.7, 9.6],
+      [5.9, 6.4, 8.2, 8.9, 9.7],
+      [6.0, 6.5, 8.3, 9.0, 9.9],
+      [6.1, 6.6, 8.4, 9.2, 10.0],
+      [6.2, 6.7, 8.5, 9.3, 10.2],
+      [6.3, 6.8, 8.7, 9.4, 10.3],
+      [6.4, 6.9, 8.8, 9.6, 10.5],
+      [6.5, 7.0, 8.9, 9.7, 10.6],
+      [6.6, 7.1, 9.0, 9.8, 10.8],
+      [6.6, 7.2, 9.2, 10.0, 10.9],
+      [6.7, 7.3, 9.3, 10.1, 11.1],
+      [6.8, 7.4, 9.4, 10.2, 11.2],
+      [6.9, 7.5, 9.5, 10.4, 11.3],
+      [7.0, 7.6, 9.6, 10.5, 11.5],
+      [7.1, 7.6, 9.8, 10.6, 11.6],
+      [7.2, 7.7, 9.9, 10.8, 11.8],
+      [7.2, 7.8, 10.0, 10.9, 11.9],
+      [7.3, 7.9, 10.1, 11.0, 12.1],
+      [7.4, 8.0, 10.2, 11.2, 12.2],
+      [7.5, 8.1, 10.3, 11.3, 12.3],
+      [7.6, 8.2, 10.4, 11.4, 12.5],
+      [7.6, 8.3, 10.6, 11.5, 12.6],
+      [7.7, 8.3, 10.7, 11.6, 12.7],
+      [7.8, 8.4, 10.8, 11.7, 12.8],
+      [7.9, 8.5, 10.9, 11.9, 13.0],
+      [7.9, 8.6, 11.0, 12.0, 13.1],
+      [8.0, 8.7, 11.1, 12.1, 13.2],
+      [8.1, 8.7, 11.2, 12.2, 13.3],
+      [8.2, 8.8, 11.3, 12.3, 13.4],
+      [8.2, 8.9, 11.4, 12.4, 13.6],
+      [8.3, 9.0, 11.5, 12.5, 13.7],
+      [8.4, 9.1, 11.6, 12.6, 13.8],
+      [8.5, 9.1, 11.7, 12.7, 13.9],
+      [8.5, 9.2, 11.8, 12.8, 14.0],
+      [8.6, 9.3, 11.9, 13.0, 14.2],
+      [8.7, 9.4, 12.0, 13.1, 14.3],
+      [8.8, 9.5, 12.1, 13.2, 14.4],
+      [8.9, 9.6, 12.2, 13.3, 14.6],
+      [9.0, 9.7, 12.4, 13.5, 14.7],
+      [9.1, 9.8, 12.5, 13.6, 14.9],
+      [9.2, 9.9, 12.6, 13.7, 15.0],
+      [9.3, 10.0, 12.8, 13.9, 15.2],
+      [9.4, 10.1, 12.9, 14.0, 15.3],
+      [9.5, 10.2, 13.0, 14.2, 15.5],
+      [9.6, 10.4, 13.2, 14.3, 15.6],
+      [9.7, 10.5, 13.3, 14.5, 15.8],
+      [9.8, 10.6, 13.4, 14.6, 15.9],
+      [9.9, 10.7, 13.5, 14.7, 16.1],
+      [10.0, 10.8, 13.7, 14.9, 16.2],
+      [10.1, 10.9, 13.8, 15.0, 16.4],
+      [10.2, 11.0, 13.9, 15.1, 16.5],
+      [10.3, 11.1, 14.1, 15.3, 16.7],
+      [10.4, 11.2, 14.2, 15.4, 16.8],
+      [10.5, 11.3, 14.3, 15.6, 17.0],
+      [10.6, 11.4, 14.4, 15.7, 17.1],
+      [10.7, 11.5, 14.6, 15.8, 17.3],
+      [10.7, 11.6, 14.7, 16.0, 17.4],
+      [10.8, 11.7, 14.8, 16.1, 17.6],
+      [10.9, 11.8, 14.9, 16.3, 17.7],
+      [11.0, 11.9, 15.1, 16.4, 17.9],
+      [11.1, 12.0, 15.2, 16.5, 18.0],
+      [11.2, 12.1, 15.3, 16.7, 18.2],
+      [11.3, 12.2, 15.5, 16.8, 18.4],
+      [11.4, 12.3, 15.6, 17.0, 18.5],
+      [11.5, 12.4, 15.7, 17.1, 18.7],
+      [11.6, 12.5, 15.9, 17.3, 18.9],
+      [11.7, 12.6, 16.0, 17.5, 19.1],
+      [11.8, 12.7, 16.2, 17.6, 19.2],
+      [11.9, 12.8, 16.3, 17.8, 19.4],
+      [12.0, 12.9, 16.5, 18.0, 19.6],
+      [12.1, 13.0, 16.6, 18.1, 19.8],
+      [12.2, 13.2, 16.8, 18.3, 20.0],
+      [12.3, 13.3, 16.9, 18.5, 20.2],
+      [12.4, 13.4, 17.1, 18.7, 20.4],
+      [12.5, 13.5, 17.3, 18.8, 20.6],
+      [12.6, 13.6, 17.4, 19.0, 20.8],
+      [12.7, 13.7, 17.6, 19.2, 21.0],
+      [12.8, 13.9, 17.8, 19.4, 21.2],
+      [12.9, 14.0, 17.9, 19.6, 21.5],
+      [13.0, 14.1, 18.1, 19.8, 21.7],
+      [13.2, 14.2, 18.3, 20.0, 21.9],
+      [13.3, 14.4, 18.5, 20.2, 22.1],
+      [13.4, 14.5, 18.6, 20.4, 22.4],
+      [13.5, 14.6, 18.8, 20.6, 22.6],
+      [13.6, 14.7, 19.0, 20.8, 22.8],
+      [13.7, 14.9, 19.2, 21.0, 23.1],
+      [13.8, 15.0, 19.4, 21.2, 23.3],
+      [14.0, 15.1, 19.6, 21.4, 23.6],
+      [14.1, 15.3, 19.8, 21.7, 23.8],
+      [14.2, 15.4, 20.0, 21.9, 24.1],
+    ],
+    weightForHeight: [
+      [5.9, 6.3, 8.1, 8.8, 9.6],
+      [6.0, 6.4, 8.2, 8.9, 9.8],
+      [6.1, 6.5, 8.3, 9.1, 9.9],
+      [6.1, 6.6, 8.5, 9.2, 10.1],
+      [6.2, 6.7, 8.6, 9.4, 10.2],
+      [6.3, 6.8, 8.7, 9.5, 10.4],
+      [6.4, 6.9, 8.8, 9.6, 10.5],
+      [6.5, 7.0, 9.0, 9.8, 10.7],
+      [6.6, 7.1, 9.1, 9.9, 10.8],
+      [6.7, 7.2, 9.2, 10.0, 11.0],
+      [6.8, 7.3, 9.3, 10.2, 11.1],
+      [6.9, 7.4, 9.5, 10.3, 11.3],
+      [6.9, 7.5, 9.6, 10.4, 11.4],
+      [7.0, 7.6, 9.7, 10.6, 11.6],
+      [7.1, 7.7, 9.8, 10.7, 11.7],
+      [7.2, 7.8, 9.9, 10.8, 11.8],
+      [7.3, 7.9, 10.0, 11.0, 12.0],
+      [7.4, 7.9, 10.2, 11.1, 12.1],
+      [7.4, 8.0, 10.3, 11.2, 12.2],
+      [7.5, 8.1, 10.4, 11.3, 12.4],
+      [7.6, 8.2, 10.5, 11.4, 12.5],
+      [7.7, 8.3, 10.6, 11.6, 12.6],
+      [7.7, 8.4, 10.7, 11.7, 12.8],
+      [7.8, 8.5, 10.8, 11.8, 12.9],
+      [7.9, 8.5, 10.9, 11.9, 13.0],
+      [8.0, 8.6, 11.0, 12.0, 13.1],
+      [8.0, 8.7, 11.1, 12.1, 13.3],
+      [8.1, 8.8, 11.2, 12.2, 13.4],
+      [8.2, 8.8, 11.3, 12.3, 13.5],
+      [8.3, 8.9, 11.4, 12.4, 13.6],
+      [8.3, 9.0, 11.5, 12.6, 13.7],
+      [8.4, 9.1, 11.6, 12.7, 13.8],
+      [8.5, 9.2, 11.7, 12.8, 14.0],
+      [8.6, 9.3, 11.8, 12.9, 14.1],
+      [8.7, 9.3, 11.9, 13.0, 14.2],
+      [8.7, 9.4, 12.1, 13.1, 14.4],
+      [8.8, 9.5, 12.2, 13.3, 14.5],
+      [8.9, 9.6, 12.3, 13.4, 14.6],
+      [9.0, 9.7, 12.4, 13.5, 14.8],
+      [9.1, 9.9, 12.5, 13.7, 14.9],
+      [9.2, 10.0, 12.7, 13.8, 15.1],
+      [9.3, 10.1, 12.8, 13.9, 15.2],
+      [9.4, 10.2, 12.9, 14.1, 15.4],
+      [9.5, 10.3, 13.1, 14.2, 15.5],
+      [9.6, 10.4, 13.2, 14.4, 15.7],
+      [9.7, 10.5, 13.3, 14.5, 15.8],
+      [9.8, 10.6, 13.5, 14.7, 16.0],
+      [9.9, 10.7, 13.6, 14.8, 16.1],
+      [10.0, 10.8, 13.7, 14.9, 16.3],
+      [10.1, 10.9, 13.9, 15.1, 16.4],
+      [10.2, 11.0, 14.0, 15.2, 16.6],
+      [10.3, 11.1, 14.1, 15.3, 16.7],
+      [10.4, 11.2, 14.2, 15.5, 16.9],
+      [10.5, 11.3, 14.4, 15.6, 17.0],
+      [10.6, 11.4, 14.5, 15.8, 17.2],
+      [10.7, 11.5, 14.6, 15.9, 17.3],
+      [10.8, 11.6, 14.7, 16.0, 17.5],
+      [10.9, 11.7, 14.9, 16.2, 17.6],
+      [11.0, 11.8, 15.0, 16.3, 17.8],
+      [11.1, 11.9, 15.1, 16.5, 17.9],
+      [11.1, 12.0, 15.3, 16.6, 18.1],
+      [11.2, 12.1, 15.4, 16.7, 18.3],
+      [11.3, 12.2, 15.5, 16.9, 18.4],
+      [11.4, 12.3, 15.7, 17.0, 18.6],
+      [11.5, 12.4, 15.8, 17.2, 18.8],
+      [11.6, 12.5, 15.9, 17.4, 18.9],
+      [11.7, 12.6, 16.1, 17.5, 19.1],
+      [11.8, 12.8, 16.2, 17.7, 19.3],
+      [11.9, 12.9, 16.4, 17.9, 19.5],
+      [12.0, 13.0, 16.5, 18.0, 19.7],
+      [12.1, 13.1, 16.7, 18.2, 19.9],
+      [12.2, 13.2, 16.9, 18.4, 20.1],
+      [12.3, 13.3, 17.0, 18.5, 20.3],
+      [12.4, 13.4, 17.2, 18.7, 20.5],
+      [12.5, 13.6, 17.3, 18.9, 20.7],
+      [12.6, 13.7, 17.5, 19.1, 20.9],
+      [12.8, 13.8, 17.7, 19.3, 21.1],
+      [12.9, 13.9, 17.8, 19.5, 21.3],
+      [13.0, 14.0, 18.0, 19.7, 21.6],
+      [13.1, 14.2, 18.2, 19.9, 21.8],
+      [13.2, 14.3, 18.4, 20.1, 22.0],
+      [13.3, 14.4, 18.5, 20.3, 22.2],
+      [13.4, 14.5, 18.7, 20.5, 22.5],
+      [13.5, 14.7, 18.9, 20.7, 22.7],
+      [13.7, 14.8, 19.1, 20.9, 22.9],
+      [13.8, 14.9, 19.3, 21.1, 23.2],
+      [13.9, 15.1, 19.5, 21.3, 23.4],
+      [14.0, 15.2, 19.7, 21.5, 23.7],
+      [14.1, 15.3, 19.8, 21.8, 23.9],
+      [14.3, 15.5, 20.0, 22.0, 24.2],
+      [14.4, 15.6, 20.2, 22.2, 24.4],
+      [14.5, 15.8, 20.4, 22.4, 24.7],
+      [14.6, 15.9, 20.7, 22.7, 25.0],
+      [14.8, 16.0, 20.9, 22.9, 25.2],
+      [14.9, 16.2, 21.1, 23.1, 25.5],
+      [15.0, 16.3, 21.3, 23.4, 25.8],
+      [15.2, 16.5, 21.5, 23.6, 26.0],
+      [15.3, 16.6, 21.7, 23.9, 26.3],
+      [15.4, 16.8, 21.9, 24.1, 26.6],
+      [15.6, 16.9, 22.1, 24.4, 26.9],
+      [15.7, 17.1, 22.4, 24.6, 27.2],
+      [15.8, 17.2, 22.6, 24.9, 27.5],
+      [16.0, 17.4, 22.8, 25.1, 27.8],
+      [16.1, 17.5, 23.0, 25.4, 28.0],
+      [16.2, 17.7, 23.3, 25.6, 28.3],
+      [16.4, 17.9, 23.5, 25.9, 28.6],
+      [16.5, 18.0, 23.7, 26.1, 28.9],
+      [16.7, 18.2, 23.9, 26.4, 29.2],
+      [16.8, 18.3, 24.1, 26.6, 29.5],
+      [16.9, 18.5, 24.4, 26.9, 29.8],
+      [17.1, 18.6, 24.6, 27.2, 30.1],
+    ],
+  },
+  f: {
+    heightForAge: [
+      [43.6, 45.4, 54.7],
+      [47.8, 49.8, 59.5],
+      [51.0, 53.0, 63.2],
+      [53.5, 55.6, 66.1],
+      [55.6, 57.8, 68.6],
+      [57.4, 59.6, 70.7],
+      [58.9, 61.2, 72.5],
+      [60.3, 62.7, 74.2],
+      [61.7, 64.0, 75.8],
+      [62.9, 65.3, 77.4],
+      [64.1, 66.5, 78.9],
+      [65.2, 67.7, 80.3],
+      [66.3, 68.9, 81.7],
+      [67.3, 70.0, 83.1],
+      [68.3, 71.0, 84.4],
+      [69.3, 72.0, 85.7],
+      [70.2, 73.0, 87.0],
+      [71.1, 74.0, 88.2],
+      [72.0, 74.9, 89.4],
+      [72.8, 75.8, 90.6],
+      [73.7, 76.7, 91.7],
+      [74.5, 77.5, 92.9],
+      [75.2, 78.4, 94.0],
+      [76.0, 79.2, 95.0],
+      [76.0, 79.3, 95.4],
+      [76.8, 80.0, 96.4],
+      [77.5, 80.8, 97.4],
+      [78.1, 81.5, 98.4],
+      [78.8, 82.2, 99.4],
+      [79.5, 82.9, 100.3],
+      [80.1, 83.6, 101.3],
+      [80.7, 84.3, 102.2],
+      [81.3, 84.9, 103.1],
+      [81.9, 85.6, 103.9],
+      [82.5, 86.2, 104.8],
+      [83.1, 86.8, 105.6],
+      [83.6, 87.4, 106.5],
+      [84.2, 88.0, 107.3],
+      [84.7, 88.6, 108.1],
+      [85.3, 89.2, 108.9],
+      [85.8, 89.8, 109.7],
+      [86.3, 90.4, 110.5],
+      [86.8, 90.9, 111.2],
+      [87.4, 91.5, 112.0],
+      [87.9, 92.0, 112.7],
+      [88.4, 92.5, 113.5],
+      [88.9, 93.1, 114.2],
+      [89.3, 93.6, 114.9],
+      [89.8, 94.1, 115.7],
+      [90.3, 94.6, 116.4],
+      [90.7, 95.1, 117.1],
+      [91.2, 95.6, 117.7],
+      [91.7, 96.1, 118.4],
+      [92.1, 96.6, 119.1],
+      [92.6, 97.1, 119.8],
+      [93.0, 97.6, 120.4],
+      [93.4, 98.1, 121.1],
+      [93.9, 98.5, 121.8],
+      [94.3, 99.0, 122.4],
+      [94.7, 99.5, 123.1],
+    ],
+    weightForLength: [
+      [1.9, 2.1, 2.7, 3.0, 3.3],
+      [2.0, 2.1, 2.8, 3.1, 3.4],
+      [2.0, 2.2, 2.9, 3.2, 3.5],
+      [2.1, 2.3, 3.0, 3.3, 3.6],
+      [2.2, 2.4, 3.1, 3.4, 3.7],
+      [2.2, 2.4, 3.2, 3.5, 3.8],
+      [2.3, 2.5, 3.3, 3.6, 4.0],
+      [2.4, 2.6, 3.4, 3.7, 4.1],
+      [2.4, 2.6, 3.5, 3.8, 4.2],
+      [2.5, 2.7, 3.6, 3.9, 4.3],
+      [2.6, 2.8, 3.7, 4.0, 4.5],
+      [2.7, 2.9, 3.8, 4.2, 4.6],
+      [2.8, 3.0, 3.9, 4.3, 4.8],
+      [2.8, 3.1, 4.0, 4.4, 4.9],
+      [2.9, 3.2, 4.2, 4.6, 5.1],
+      [3.0, 3.3, 4.3, 4.7, 5.2],
+      [3.1, 3.4, 4.4, 4.9, 5.4],
+      [3.2, 3.5, 4.6, 5.0, 5.5],
+      [3.3, 3.6, 4.7, 5.2, 5.7],
+      [3.4, 3.7, 4.8, 5.3, 5.9],
+      [3.5, 3.8, 5.0, 5.5, 6.1],
+      [3.6, 3.9, 5.1, 5.7, 6.3],
+      [3.7, 4.0, 5.3, 5.8, 6.4],
+      [3.8, 4.1, 5.4, 6.0, 6.6],
+      [3.9, 4.3, 5.6, 6.1, 6.8],
+      [4.0, 4.4, 5.7, 6.3, 7.0],
+      [4.1, 4.5, 5.9, 6.5, 7.1],
+      [4.2, 4.6, 6.0, 6.6, 7.3],
+      [4.3, 4.7, 6.2, 6.8, 7.5],
+      [4.4, 4.8, 6.3, 6.9, 7.7],
+      [4.5, 4.9, 6.4, 7.1, 7.8],
+      [4.6, 5.0, 6.6, 7.3, 8.0],
+      [4.7, 5.1, 6.7, 7.4, 8.2],
+      [4.8, 5.2, 6.9, 7.6, 8.4],
+      [4.9, 5.3, 7.0, 7.7, 8.5],
+      [5.0, 5.4, 7.1, 7.8, 8.7],
+      [5.1, 5.5, 7.3, 8.0, 8.8],
+      [5.2, 5.6, 7.4, 8.1, 9.0],
+      [5.3, 5.7, 7.5, 8.3, 9.1],
+      [5.4, 5.8, 7.6, 8.4, 9.3],
+      [5.5, 5.9, 7.8, 8.6, 9.5],
+      [5.5, 6.0, 7.9, 8.7, 9.6],
+      [5.6, 6.1, 8.0, 8.8, 9.8],
+      [5.7, 6.2, 8.1, 9.0, 9.9],
+      [5.8, 6.3, 8.3, 9.1, 10.0],
+      [5.9, 6.4, 8.4, 9.2, 10.2],
+      [6.0, 6.5, 8.5, 9.4, 10.3],
+      [6.1, 6.6, 8.6, 9.5, 10.5],
+      [6.1, 6.7, 8.7, 9.6, 10.6],
+      [6.2, 6.8, 8.8, 9.7, 10.7],
+      [6.3, 6.9, 9.0, 9.9, 10.9],
+      [6.4, 6.9, 9.1, 10.0, 11.0],
+      [6.5, 7.0, 9.2, 10.1, 11.1],
+      [6.5, 7.1, 9.3, 10.2, 11.3],
+      [6.6, 7.2, 9.4, 10.3, 11.4],
+      [6.7, 7.3, 9.5, 10.5, 11.5],
+      [6.8, 7.4, 9.6, 10.6, 11.7],
+      [6.9, 7.4, 9.7, 10.7, 11.8],
+      [6.9, 7.5, 9.8, 10.8, 11.9],
+      [7.0, 7.6, 9.9, 10.9, 12.0],
+      [7.1, 7.7, 10.0, 11.0, 12.2],
+      [7.1, 7.8, 10.1, 11.1, 12.3],
+      [7.2, 7.8, 10.2, 11.2, 12.4],
+      [7.3, 7.9, 10.3, 11.4, 12.5],
+      [7.4, 8.0, 10.4, 11.5, 12.6],
+      [7.4, 8.1, 10.5, 11.6, 12.8],
+      [7.5, 8.2, 10.6, 11.7, 12.9],
+      [7.6, 8.2, 10.7, 11.8, 13.0],
+      [7.7, 8.3, 10.8, 11.9, 13.1],
+      [7.7, 8.4, 10.9, 12.0, 13.3],
+      [7.8, 8.5, 11.0, 12.1, 13.4],
+      [7.9, 8.6, 11.2, 12.3, 13.5],
+      [8.0, 8.7, 11.3, 12.4, 13.7],
+      [8.1, 8.8, 11.4, 12.5, 13.8],
+      [8.1, 8.8, 11.5, 12.6, 13.9],
+      [8.2, 8.9, 11.6, 12.8, 14.1],
+      [8.3, 9.0, 11.8, 12.9, 14.2],
+      [8.4, 9.1, 11.9, 13.1, 14.4],
+      [8.5, 9.2, 12.0, 13.2, 14.5],
+      [8.6, 9.3, 12.1, 13.3, 14.7],
+      [8.7, 9.4, 12.3, 13.5, 14.9],
+      [8.8, 9.5, 12.4, 13.6, 15.0],
+      [8.9, 9.7, 12.6, 13.8, 15.2],
+      [9.0, 9.8, 12.7, 13.9, 15.4],
+      [9.1, 9.9, 12.8, 14.1, 15.5],
+      [9.2, 10.0, 13.0, 14.2, 15.7],
+      [9.3, 10.1, 13.1, 14.4, 15.9],
+      [9.4, 10.2, 13.2, 14.5, 16.0],
+      [9.5, 10.3, 13.4, 14.7, 16.2],
+      [9.6, 10.4, 13.5, 14.8, 16.4],
+      [9.7, 10.5, 13.7, 15.0, 16.5],
+      [9.8, 10.6, 13.8, 15.1, 16.7],
+      [9.9, 10.7, 13.9, 15.3, 16.9],
+      [10.0, 10.8, 14.1, 15.5, 17.0],
+      [10.1, 10.9, 14.2, 15.6, 17.2],
+      [10.1, 11.0, 14.3, 15.8, 17.4],
+      [10.2, 11.1, 14.5, 15.9, 17.5],
+      [10.3, 11.2, 14.6, 16.1, 17.7],
+      [10.4, 11.3, 14.7, 16.2, 17.9],
+      [10.5, 11.4, 14.9, 16.4, 18.0],
+      [10.6, 11.5, 15.0, 16.5, 18.2],
+      [10.7, 11.6, 15.2, 16.7, 18.4],
+      [10.8, 11.7, 15.3, 16.8, 18.6],
+      [10.9, 11.8, 15.4, 17.0, 18.7],
+      [11.0, 12.0, 15.6, 17.1, 18.9],
+      [11.1, 12.1, 15.7, 17.3, 19.1],
+      [11.2, 12.2, 15.9, 17.5, 19.3],
+      [11.3, 12.3, 16.0, 17.6, 19.5],
+      [11.4, 12.4, 16.2, 17.8, 19.6],
+      [11.5, 12.5, 16.3, 18.0, 19.8],
+      [11.6, 12.6, 16.5, 18.1, 20.0],
+      [11.7, 12.7, 16.6, 18.3, 20.2],
+      [11.8, 12.8, 16.8, 18.5, 20.4],
+      [11.9, 13.0, 17.0, 18.7, 20.6],
+      [12.0, 13.1, 17.1, 18.9, 20.8],
+      [12.1, 13.2, 17.3, 19.0, 21.0],
+      [12.3, 13.3, 17.5, 19.2, 21.3],
+      [12.4, 13.5, 17.6, 19.4, 21.5],
+      [12.5, 13.6, 17.8, 19.6, 21.7],
+      [12.6, 13.7, 18.0, 19.8, 21.9],
+      [12.7, 13.8, 18.2, 20.0, 22.2],
+      [12.8, 14.0, 18.4, 20.2, 22.4],
+      [13.0, 14.1, 18.5, 20.5, 22.6],
+      [13.1, 14.3, 18.7, 20.7, 22.9],
+      [13.2, 14.4, 18.9, 20.9, 23.1],
+      [13.3, 14.5, 19.1, 21.1, 23.4],
+      [13.5, 14.7, 19.3, 21.3, 23.6],
+      [13.6, 14.8, 19.5, 21.6, 23.9],
+      [13.7, 15.0, 19.7, 21.8, 24.2],
+      [13.9, 15.1, 20.0, 22.0, 24.4],
+      [14.0, 15.3, 20.2, 22.3, 24.7],
+    ],
+    weightForHeight: [
+      [5.6, 6.1, 7.9, 8.7, 9.7],
+      [5.7, 6.2, 8.1, 8.9, 9.8],
+      [5.8, 6.3, 8.2, 9.0, 10.0],
+      [5.8, 6.4, 8.3, 9.1, 10.1],
+      [5.9, 6.4, 8.4, 9.3, 10.2],
+      [6.0, 6.5, 8.5, 9.4, 10.4],
+      [6.1, 6.6, 8.7, 9.5, 10.5],
+      [6.2, 6.7, 8.8, 9.7, 10.7],
+      [6.3, 6.8, 8.9, 9.8, 10.8],
+      [6.3, 6.9, 9.0, 9.9, 10.9],
+      [6.4, 7.0, 9.1, 10.0, 11.1],
+      [6.5, 7.1, 9.2, 10.1, 11.2],
+      [6.6, 7.1, 9.3, 10.3, 11.3],
+      [6.7, 7.2, 9.4, 10.4, 11.5],
+      [6.7, 7.3, 9.5, 10.5, 11.6],
+      [6.8, 7.4, 9.7, 10.6, 11.7],
+      [6.9, 7.5, 9.8, 10.7, 11.8],
+      [7.0, 7.6, 9.9, 10.8, 12.0],
+      [7.0, 7.6, 10.0, 11.0, 12.1],
+      [7.1, 7.7, 10.1, 11.1, 12.2],
+      [7.2, 7.8, 10.2, 11.2, 12.3],
+      [7.2, 7.9, 10.3, 11.3, 12.5],
+      [7.3, 8.0, 10.4, 11.4, 12.6],
+      [7.4, 8.0, 10.5, 11.5, 12.7],
+      [7.5, 8.1, 10.6, 11.6, 12.8],
+      [7.5, 8.2, 10.7, 11.7, 12.9],
+      [7.6, 8.3, 10.8, 11.8, 13.1],
+      [7.7, 8.4, 10.9, 12.0, 13.2],
+      [7.8, 8.4, 11.0, 12.1, 13.3],
+      [7.8, 8.5, 11.1, 12.2, 13.4],
+      [7.9, 8.6, 11.2, 12.3, 13.6],
+      [8.0, 8.7, 11.3, 12.4, 13.7],
+      [8.1, 8.8, 11.4, 12.6, 13.9],
+      [8.2, 8.9, 11.6, 12.7, 14.0],
+      [8.3, 9.0, 11.7, 12.8, 14.1],
+      [8.4, 9.1, 11.8, 13.0, 14.3],
+      [8.5, 9.2, 11.9, 13.1, 14.5],
+      [8.5, 9.3, 12.1, 13.3, 14.6],
+      [8.6, 9.4, 12.2, 13.4, 14.8],
+      [8.7, 9.5, 12.3, 13.5, 14.9],
+      [8.8, 9.6, 12.5, 13.7, 15.1],
+      [8.9, 9.7, 12.6, 13.8, 15.3],
+      [9.0, 9.8, 12.7, 14.0, 15.4],
+      [9.1, 9.9, 12.9, 14.2, 15.6],
+      [9.2, 10.0, 13.0, 14.3, 15.8],
+      [9.3, 10.1, 13.2, 14.5, 15.9],
+      [9.4, 10.2, 13.3, 14.6, 16.1],
+      [9.5, 10.3, 13.4, 14.8, 16.3],
+      [9.6, 10.4, 13.6, 14.9, 16.4],
+      [9.7, 10.5, 13.7, 15.1, 16.6],
+      [9.8, 10.6, 13.8, 15.2, 16.8],
+      [9.9, 10.7, 14.0, 15.4, 16.9],
+      [10.0, 10.9, 14.1, 15.5, 17.1],
+      [10.1, 11.0, 14.3, 15.7, 17.3],
+      [10.2, 11.1, 14.4, 15.8, 17.4],
+      [10.3, 11.2, 14.5, 16.0, 17.6],
+      [10.4, 11.3, 14.7, 16.1, 17.8],
+      [10.5, 11.4, 14.8, 16.3, 17.9],
+      [10.6, 11.5, 14.9, 16.4, 18.1],
+      [10.7, 11.6, 15.1, 16.6, 18.3],
+      [10.8, 11.7, 15.2, 16.7, 18.5],
+      [10.8, 11.8, 15.4, 16.9, 18.6],
+      [10.9, 11.9, 15.5, 17.0, 18.8],
+      [11.0, 12.0, 15.6, 17.2, 19.0],
+      [11.1, 12.1, 15.8, 17.4, 19.2],
+      [11.2, 12.2, 15.9, 17.5, 19.3],
+      [11.3, 12.3, 16.1, 17.7, 19.5],
+      [11.4, 12.4, 16.2, 17.9, 19.7],
+      [11.5, 12.5, 16.4, 18.0, 19.9],
+      [11.6, 12.7, 16.5, 18.2, 20.1],
+      [11.7, 12.8, 16.7, 18.4, 20.3],
+      [11.9, 12.9, 16.9, 18.6, 20.5],
+      [12.0, 13.0, 17.0, 18.7, 20.7],
+      [12.1, 13.1, 17.2, 18.9, 20.9],
+      [12.2, 13.3, 17.4, 19.1, 21.1],
+      [12.3, 13.4, 17.5, 19.3, 21.4],
+      [12.4, 13.5, 17.7, 19.5, 21.6],
+      [12.5, 13.6, 17.9, 19.7, 21.8],
+      [12.6, 13.8, 18.1, 19.9, 22.0],
+      [12.8, 13.9, 18.2, 20.1, 22.3],
+      [12.9, 14.0, 18.4, 20.3, 22.5],
+      [13.0, 14.2, 18.6, 20.5, 22.7],
+      [13.1, 14.3, 18.8, 20.8, 23.0],
+      [13.3, 14.5, 19.0, 21.0, 23.2],
+      [13.4, 14.6, 19.2, 21.2, 23.5],
+      [13.5, 14.7, 19.4, 21.4, 23.7],
+      [13.7, 14.9, 19.6, 21.7, 24.0],
+      [13.8, 15.0, 19.8, 21.9, 24.3],
+      [13.9, 15.2, 20.0, 22.1, 24.5],
+      [14.1, 15.4, 20.3, 22.4, 24.8],
+      [14.2, 15.5, 20.5, 22.6, 25.1],
+      [14.4, 15.7, 20.7, 22.9, 25.4],
+      [14.5, 15.8, 20.9, 23.1, 25.7],
+      [14.7, 16.0, 21.2, 23.4, 26.0],
+      [14.8, 16.2, 21.4, 23.6, 26.2],
+      [15.0, 16.3, 21.6, 23.9, 26.5],
+      [15.1, 16.5, 21.8, 24.2, 26.8],
+      [15.3, 16.7, 22.1, 24.4, 27.1],
+      [15.4, 16.8, 22.3, 24.7, 27.4],
+      [15.6, 17.0, 22.6, 25.0, 27.8],
+      [15.7, 17.2, 22.8, 25.2, 28.1],
+      [15.9, 17.3, 23.0, 25.5, 28.4],
+      [16.0, 17.5, 23.3, 25.8, 28.7],
+      [16.2, 17.7, 23.5, 26.1, 29.0],
+      [16.3, 17.8, 23.8, 26.3, 29.3],
+      [16.5, 18.0, 24.0, 26.6, 29.6],
+      [16.6, 18.2, 24.2, 26.9, 29.9],
+      [16.8, 18.4, 24.5, 27.2, 30.3],
+      [16.9, 18.5, 24.7, 27.4, 30.6],
+      [17.1, 18.7, 25.0, 27.7, 30.9],
+      [17.3, 18.9, 25.2, 28.0, 31.2],
+    ],
+  },
+};
+
+// Measurements between two printed rows use linear interpolation of their
+// rounded thresholds. Do not extrapolate beyond the printed length range.
+function assessGrowth({ age, sex, height, weight, muac = null }) {
+  if (
+    !Number.isInteger(age) ||
+    age < 0 ||
+    age > 59 ||
+    !['m', 'f'].includes(sex) ||
+    !Number.isFinite(height) ||
+    height <= 0 ||
+    !Number.isFinite(weight) ||
+    weight <= 0 ||
+    (muac !== null && muac !== undefined && (!Number.isFinite(muac) || muac < 5 || muac > 30))
+  ) {
+    throw new RangeError('invalidMeasurement');
+  }
+  const table = growthReference[sex];
+  const [veryShort, short, tall] = table.heightForAge[age];
+  let heightStatus = 'normalHeight';
+  if (height < veryShort) heightStatus = 'severeStunting';
+  else if (height < short) heightStatus = 'stunting';
+  else if (height > tall) heightStatus = 'tall';
+
+  const lying = age < 24;
+  const weightTable = lying ? table.weightForLength : table.weightForHeight;
+  const index = (height - (lying ? 45 : 65)) * 2;
+  if (index < 0 || index > weightTable.length - 1) {
+    return { heightStatus, weightStatus: 'outOfRange' };
+  }
+  const low = weightTable[Math.floor(index)];
+  const high = weightTable[Math.ceil(index)];
+  const fraction = index - Math.floor(index);
+  const [severe, thin, normal, risk, over] = low.map((value, i) =>
+    Number((value + (high[i] - value) * fraction).toFixed(8)),
+  );
+  let weightStatus = 'normalWeight';
+  if (weight < severe) weightStatus = 'severeWasting';
+  else if (weight < thin) weightStatus = 'wasting';
+  else if (weight > over) weightStatus = 'obesity';
+  else if (weight > risk) weightStatus = 'overweight';
+  else if (weight > normal) weightStatus = 'riskOverweight';
+  let muacStatus = 'notApplicable';
+  if (age >= 6 && age <= 59) {
+    if (muac === null || muac === undefined || muac === '') muacStatus = 'notRecorded';
+    else if (muac < 11.5) muacStatus = 'severeMuac';
+    else if (muac < 12.5) muacStatus = 'moderateMuac';
+    else muacStatus = 'muacOk';
+  }
+  return { heightStatus, weightStatus, muacStatus };
+}
+
+function growthReferences(sex) {
+  if (!['m', 'f'].includes(sex)) throw new RangeError('invalidSex');
+  const table = growthReference[sex];
+  return {
+    sex,
+    heightForAge: table.heightForAge,
+    weightForLength: table.weightForLength,
+    weightForHeight: table.weightForHeight,
+  };
+}
+
+// Akun dan sesi disimpan di SQLite. Riwayat pengukuran tetap berada di browser.
+const { DatabaseSync } = require('node:sqlite');
+const { mkdirSync, existsSync } = require('node:fs');
+const { randomBytes, randomUUID, createHash, scrypt, timingSafeEqual } = require('node:crypto');
+const deriveKey = require('node:util').promisify(scrypt);
+const envFile = path.join(__dirname, '.env');
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+
+const SESSION_SECONDS = 7 * 24 * 60 * 60;
+const portArg = process.argv.indexOf('--port');
+const port = Number(process.env.PORT || (portArg >= 0 && process.argv[portArg + 1]) || 3000);
+const origin = new URL(process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:' + port).origin;
+const secureCookie = origin.startsWith('https://');
+if (!secureCookie && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname)) {
+  throw new Error('Gunakan HTTPS untuk APP_ORIGIN di luar localhost.');
+}
+const callback = origin + '/api/auth/google/callback';
+const googleEnabled = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+const seconds = () => Math.floor(Date.now() / 1000);
+const token = () => randomBytes(32).toString('base64url');
+const digest = (v) => createHash('sha256').update(v).digest('base64url');
+const emailValue = (v) => typeof v === 'string' ? v.trim().toLowerCase() : '';
+const validEmail = (v) => v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+const json = (res, status, value) => respond(res, status, 'application/json; charset=utf-8', JSON.stringify(value));
+
+let accountDb;
+function database() {
+  if (accountDb) return accountDb;
+  const directory = process.env.AUTH_DATA_DIR || path.join(__dirname, 'data');
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path.join(directory, 'accounts.sqlite3'));
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL,
+      salt TEXT, password_hash TEXT, google_sub TEXT UNIQUE
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires);
+    CREATE TABLE IF NOT EXISTS flows (
+      state TEXT PRIMARY KEY, binding TEXT NOT NULL, nonce TEXT NOT NULL, verifier TEXT NOT NULL,
+      session_hash TEXT, mode TEXT NOT NULL, expires INTEGER NOT NULL
+    );
+  `);
+  accountDb = db;
+  return db;
+}
+function cookieName(key) {
+  return (secureCookie ? '__Host-' : '') + 'tubuh_' + key;
+}
+function readCookie(req, key) {
+  const prefix = cookieName(key) + '=';
+  return (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith(prefix))?.slice(prefix.length) || '';
+}
+function setCookie(res, key, value, ttl) {
+  const cookie = cookieName(key) + '=' + value + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + ttl + (secureCookie ? '; Secure' : '');
+  res.appendHeader('Set-Cookie', cookie);
+}
+function currentUser(req) {
+  const session = readCookie(req, 'session');
+  if (!session) return null;
+  return database().prepare(`SELECT u.* FROM users u JOIN sessions s ON s.user_id = u.id
+    WHERE s.hash = ? AND s.expires > ?`).get(digest(session), seconds()) || null;
+}
+function publicUser(u) {
+  return u && { id: u.id, name: u.name, email: u.email, emailLogin: !!u.password_hash, googleLogin: !!u.google_sub };
+}
+function startSession(req, res, userId) {
+  const db = database();
+  const raw = token();
+  db.prepare('DELETE FROM sessions WHERE hash = ? OR expires <= ?').run(digest(readCookie(req, 'session')), seconds());
+  db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(raw), userId, seconds() + SESSION_SECONDS);
+  setCookie(res, 'session', raw, SESSION_SECONDS);
+}
+const attempts = new Map();
+function limited(key, maximum) {
+  const now = seconds();
+  let item = attempts.get(key);
+  if (!item || item.until <= now) {
+    item = { count: 0, until: now + 900 };
+    attempts.set(key, item);
+  }
+  return ++item.count > maximum;
+}
+setInterval(() => {
+  for (const [key, item] of attempts) if (item.until <= seconds()) attempts.delete(key);
+}, 60000).unref();
+async function passwordKey(password, salt) {
+  return deriveKey(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 });
+}
+async function emailAuth(req, res, data, register) {
+  const email = emailValue(data.email);
+  const password = data.password;
+  const name = typeof data.name === 'string' ? data.name.trim() : '';
+  if (!validEmail(email) || typeof password !== 'string' || !password || password.length > 128 ||
+      (register && (!name || name.length > 80 || password.length < 8 || password !== data.confirm))) {
+    return json(res, 400, { error: 'invalid_fields' });
+  }
+  if (limited('mail:' + email, 12)) return json(res, 429, { error: 'wait' });
+  const db = database();
+  let user;
+  if (register) {
+    const salt = randomBytes(16).toString('hex');
+    const hash = (await passwordKey(password, salt)).toString('hex');
+    const id = randomUUID();
+    const created = db.prepare('INSERT INTO users (id, name, email, salt, password_hash) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')
+      .run(id, name, email, salt, hash);
+    if (!created.changes) return json(res, 409, { error: 'email_taken' });
+    user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  } else {
+    user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    const key = await passwordKey(password, user?.salt || 'unavailable-account');
+    if (!user?.password_hash || !timingSafeEqual(key, Buffer.from(user.password_hash, 'hex'))) {
+      return json(res, 401, { error: 'invalid_login' });
+    }
+  }
+  attempts.delete('mail:' + email);
+  startSession(req, res, user.id);
+  return json(res, register ? 201 : 200, { user: publicUser(user) });
+}
+function startGoogle(req, res, mode) {
+  if (!googleEnabled) return json(res, 503, { error: 'google_off' });
+  if (!['login', 'register', 'link'].includes(mode)) return json(res, 400, { error: 'invalid_fields' });
+  if (mode === 'link' && !currentUser(req)) return json(res, 401, { error: 'login_required' });
+  const db = database();
+  const state = token(), binding = token(), nonce = token(), verifier = token();
+  db.prepare('DELETE FROM flows WHERE expires <= ?').run(seconds());
+  db.prepare('INSERT INTO flows VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    state, digest(binding), nonce, verifier, mode === 'link' ? digest(readCookie(req, 'session')) : null, mode, seconds() + 600
+  );
+  setCookie(res, 'oauth', binding, 600);
+  const search = new URLSearchParams({
+    client_id: process.env.GOOGLE_CLIENT_ID, redirect_uri: callback, scope: 'openid email profile',
+    response_type: 'code', state, nonce, code_challenge: digest(verifier), code_challenge_method: 'S256',
+    prompt: 'select_account'
+  });
+  return json(res, 200, { url: 'https://accounts.google.com/o/oauth2/v2/auth?' + search });
+}
+function googleRedirect(res, destination, outcome) {
+  res.writeHead(303, { Location: '/?auth=' + outcome + '#' + destination, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  res.end();
+}
+async function finishGoogle(req, res, params) {
+  const db = database();
+  const flow = db.prepare('DELETE FROM flows WHERE state = ? AND binding = ? AND expires > ? RETURNING *')
+    .get(params.get('state') || '', digest(readCookie(req, 'oauth')), seconds());
+  if (!flow || !googleEnabled) return googleRedirect(res, 'login', 'expired');
+  setCookie(res, 'oauth', '', 0);
+  const dest = flow.mode === 'link' ? 'account' : flow.mode;
+  if (params.get('error') || !params.get('code')) {
+    return googleRedirect(res, dest, params.get('error') === 'access_denied' ? 'cancelled' : 'google_error');
+  }
+  try {
+    const response = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
+      body: new URLSearchParams({
+        client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: callback, grant_type: 'authorization_code', code: params.get('code'), code_verifier: flow.verifier
+      })
+    });
+    if (!response.ok) throw Error('token');
+    // The ID token is obtained only from Google's authenticated TLS token endpoint.
+    const { id_token: idToken } = await response.json();
+    const claims = JSON.parse(Buffer.from(idToken.split('.')[1], 'base64url').toString());
+    const email = emailValue(claims.email);
+    if (!['https://accounts.google.com', 'accounts.google.com'].includes(claims.iss) ||
+        claims.aud !== process.env.GOOGLE_CLIENT_ID || (claims.azp && claims.azp !== process.env.GOOGLE_CLIENT_ID) ||
+        claims.nonce !== flow.nonce || !Number.isFinite(claims.exp) || claims.exp <= seconds() ||
+        typeof claims.sub !== 'string' || !claims.sub || claims.email_verified !== true || !validEmail(email)) {
+      throw Error('claims');
+    }
+    let user = db.prepare('SELECT * FROM users WHERE google_sub = ?').get(claims.sub);
+    if (flow.mode === 'link') {
+      const signedIn = currentUser(req);
+      if (!signedIn || flow.session_hash !== digest(readCookie(req, 'session'))) return googleRedirect(res, 'login', 'expired');
+      if (email !== signedIn.email || (user && user.id !== signedIn.id) || (signedIn.google_sub && signedIn.google_sub !== claims.sub)) {
+        return googleRedirect(res, 'account', 'mismatch');
+      }
+      db.prepare('UPDATE users SET google_sub = ? WHERE id = ?').run(claims.sub, signedIn.id);
+      user = signedIn;
+    } else if (!user) {
+      if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) return googleRedirect(res, 'login', 'link_first');
+      const id = randomUUID();
+      const name = (typeof claims.name === 'string' && claims.name.trim().slice(0, 80)) || email.split('@')[0];
+      db.prepare('INSERT INTO users (id, name, email, google_sub) VALUES (?, ?, ?, ?)').run(id, name, email, claims.sub);
+      user = { id };
+    }
+    startSession(req, res, user.id);
+    return googleRedirect(res, 'account', 'ok');
+  } catch {
+    return googleRedirect(res, dest, 'google_error');
+  }
+}
+async function authRequest(req, res, pathname) {
+  if (req.method === 'GET' && pathname === '/api/auth/session') {
+    return json(res, 200, { user: publicUser(currentUser(req)), googleEnabled });
+  }
+  if (req.method === 'GET' && pathname === '/api/auth/google/callback') {
+    return finishGoogle(req, res, new URL(req.url, origin).searchParams);
+  }
+  if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+  if (req.headers.origin !== origin) return json(res, 403, { error: 'origin' });
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res, 415, { error: 'json' });
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 4096) return json(res, 413, { error: 'invalid_fields' });
+    chunks.push(chunk);
+  }
+  let data;
+  try { data = JSON.parse(Buffer.concat(chunks).toString()); } catch {}
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return json(res, 400, { error: 'invalid_fields' });
+  if (pathname === '/api/auth/logout') {
+    database().prepare('DELETE FROM sessions WHERE hash = ?').run(digest(readCookie(req, 'session')));
+    setCookie(res, 'session', '', 0);
+    setCookie(res, 'oauth', '', 0);
+    return json(res, 200, { user: null });
+  }
+  if (limited('ip:' + req.socket.remoteAddress, 150)) return json(res, 429, { error: 'wait' });
+  if (pathname === '/api/auth/google/start') return startGoogle(req, res, data.mode);
+  if (pathname === '/api/auth/login' || pathname === '/api/auth/register') return emailAuth(req, res, data, pathname.endsWith('/register'));
+  return json(res, 404, { error: 'not_found' });
+}
+
+const files = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/index.html', ['index.html', 'text/html; charset=utf-8']],
+  ['/style.css', ['style.css', 'text/css; charset=utf-8']],
+]);
+
+function respond(res, status, type, body) {
+  res.writeHead(status, {
+    'Content-Type': type,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+async function handle(req, res) {
+  const urlPath = req.url.split('?')[0];
+  if (urlPath.startsWith('/api/auth/')) return authRequest(req, res, urlPath);
+  if (req.method === 'POST' && urlPath === '/api/status') {
+    if (req.headers['content-type']?.split(';')[0] !== 'application/json')
+      return respond(res, 415, 'application/json', '{"error":"json_required"}');
+    let body = '';
+    for await (const chunk of req) {
+      if (Buffer.byteLength(body) + chunk.length > 2048)
+        return respond(res, 413, 'application/json', '{"error":"payload_too_large"}');
+      body += chunk.toString();
+    }
+    try {
+      const data = JSON.parse(body);
+      if (data.height < 25 || data.height > 160 || data.weight < 0.01 || data.weight > 100)
+        throw new RangeError('invalidMeasurement');
+      if (data.muac !== null && data.muac !== undefined && data.muac !== '' && (data.muac < 5 || data.muac > 30))
+        throw new RangeError('invalidMuac');
+      return respond(res, 200, 'application/json', JSON.stringify(assessGrowth(data)));
+    } catch {
+      return respond(res, 400, 'application/json', '{"error":"invalid_measurement"}');
+    }
+  }
+  if (req.method === 'GET' && urlPath === '/api/references') {
+    try {
+      const sex = new URL(req.url, 'http://localhost').searchParams.get('sex');
+      return respond(res, 200, 'application/json', JSON.stringify(growthReferences(sex)));
+    } catch {
+      return respond(res, 400, 'application/json', '{"error":"invalid_sex"}');
+    }
+  }
+  if ((req.method === 'GET' || req.method === 'HEAD') && files.has(urlPath)) {
+    const [name, type] = files.get(urlPath);
+    return respond(
+      res,
+      200,
+      type,
+      req.method === 'HEAD' ? '' : await fs.readFile(path.join(__dirname, name)),
+    );
+  }
+  return respond(res, 404, 'text/plain; charset=utf-8', '404');
+}
+
+if (require.main === module) {
+  const server = http.createServer((req, res) =>
+    handle(req, res).catch(() => {
+      if (!res.headersSent) respond(res, 500, 'application/json', '{"error":"server_error"}');
+      else res.end();
+    }),
+  );
+  server.on('error', (err) => {
+    console.error(err.message);
+    process.exitCode = 1;
+  });
+  server.listen(port, process.env.HOST || '0.0.0.0', () =>
+    console.log('TubuhSehat · http://localhost:' + port),
+  );
+}
+
+module.exports = { assessGrowth, growthReferences, handle };

@@ -1,0 +1,14 @@
+{
+  "name": "tubuhsehat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Website edukasi dan pemantauan pertumbuhan anak TubuhSehat",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=23.4.0"
+  }
+}

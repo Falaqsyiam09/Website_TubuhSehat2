@@ -1,0 +1,1720 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#193f35" />
+    <meta
+      name="description"
+      content="TubuhSehat membantu keluarga memahami gizi anak, memantau pertumbuhan, dan menyusun menu sehat yang terjangkau."
+    />
+    <title>TubuhSehat · Gizi keluarga</title>
+    <link rel="stylesheet" href="style.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%23184737'/%3E%3Cpath d='M23 38C9 38 5 20 12 17c4-2 9 1 12 1 5-2 10-3 13 0 7 6-1 21-11 21' fill='%23cef190'/%3E%3Cpath d='M23 16q1-10 13-10-1 10-13 10' fill='%23cef190'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="loading" aria-hidden="true">
+      <span class="loaderMark">✳</span><strong>TubuhSehat</strong><i></i>
+    </div>
+    <a id="skip" class="skip" href="#main">Lewati ke isi</a>
+    <header id="header"></header>
+    <main id="main" tabindex="-1"></main>
+    <footer id="footer"></footer>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <noscript
+      >Aktifkan JavaScript untuk memakai TubuhSehat. Please enable JavaScript to use
+      TubuhSehat.</noscript
+    >
+    <script>
+      'use strict';
+      /* Antarmuka, terjemahan dan penyimpanan di browser. Jalankan aplikasi dengan node server.js. */
+      const $ = (selector) => document.querySelector(selector);
+      function read(key, fallback) {
+        try {
+          return JSON.parse(localStorage.getItem('tubuh.' + key)) ?? fallback;
+        } catch {
+          return fallback;
+        }
+      }
+      function write(key, value) {
+        try {
+          localStorage.setItem('tubuh.' + key, JSON.stringify(value));
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      let lang = read('language', 'id') === 'en' ? 'en' : 'id';
+      let theme = read('theme', 'light') === 'dark' ? 'dark' : 'light';
+      const t = (id, en) => (lang === 'id' ? id : en);
+      const esc = (v) =>
+        String(v ?? '').replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        );
+      const num = (v) =>
+        new Intl.NumberFormat(lang === 'id' ? 'id-ID' : 'en-GB', { maximumFractionDigits: 1 }).format(v);
+      const rp = (v) => 'Rp' + Math.round(v).toLocaleString('id-ID');
+      function today() {
+        const d = new Date();
+        return [
+          d.getFullYear(),
+          String(d.getMonth() + 1).padStart(2, '0'),
+          String(d.getDate()).padStart(2, '0'),
+        ].join('-');
+      }
+      const paths = {
+        person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
+        leaf: '<path d="M20 3C9 3 3 7 4 14s12 9 16-11Z"/><path d="M3 21 15 9"/>',
+        calc: '<rect x="5" y="2.5" width="14" height="19" rx="3"/><path d="M8 7h8M8 12h2m4 0h2m-8 4h2m4 0h2"/>',
+        chart: '<path d="M3 3v17h18M6 14l4-4 4 2 6-7"/>',
+        bowl: '<path d="M2 11h20a10 10 0 01-20 0Zm6 10h8M7 7c-2-2 2-3 0-5m5 5c-2-2 2-3 0-5m5 5c-2-2 2-3 0-5"/>',
+        talk: '<path d="M21 11a8 8 0 01-8 8H8l-5 3 1-6a8 8 0 01-1-5 9 9 0 0118 0Z"/><path d="M8 11h.1m4 0h.1m4 0h.1"/>',
+        wallet:
+          '<path d="M3 7l14-4 1 4M4 7h15a2 2 0 012 2v10H5a2 2 0 01-2-2V9a2 2 0 012-2Z"/><path d="M21 11h-6v4h6"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+        moon: '<path d="M20 15A9 9 0 019 3a9 9 0 1011 12Z"/>',
+        globe:
+          '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+        book: '<path d="M12 5c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1Zm0 0v15"/>',
+        menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+        close: '<path d="m5 5 14 14m0-14L5 19"/>',
+        fork: '<path d="M5 3v6a3 3 0 006 0V3M8 3v18m10 0V3c-3 2-4 7-3 11h3"/>',
+        pin: '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1116 0Z"/><circle cx="12" cy="10" r="2"/>',
+        copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
+        plus: '<path d="M12 4v16M4 12h16"/>',
+        minus: '<path d="M4 12h16"/>',
+        scale: '<path d="M3 11h18v9H3zM7 11a5 5 0 0110 0m-5-1 2-3"/>',
+        ruler: '<path d="m3 15 12-12 6 6L9 21zM12 6l3 3m-6 0 2 2m-5 1 3 3"/>',
+        heart: '<path d="M12 21S2 15 2 8a5 5 0 0110-1 5 5 0 0110 1c0 7-10 13-10 13Z"/>',
+        lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/>',
+      };
+      const icon = (name, size = 21) =>
+        '<svg class="icon" aria-hidden="true" width="' +
+        size +
+        '" height="' +
+        size +
+        '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+        paths[name] +
+        '</svg>';
+      function brand() {
+        return '<a class="brand" href="#home" aria-label="TubuhSehat"><svg aria-hidden="true" viewBox="0 0 46 46" width="41" height="41"><rect x="1" y="1" width="44" height="44" rx="14" fill="#204d3a"/><path d="M22.5 35c-6.7 2.6-15.2-12-10.5-17 3.1-3.3 7.3-.6 10.4-.5 3.8 0 7.8-3.7 11.3.1 4.6 5.3-3 20.2-11.2 17.4Z" fill="#daf59b"/><path d="M22 16q.8-8.4 11.3-8.5Q31.5 15.7 22 16Z" fill="#daf59b"/><path d="M18 22c-2-.4-3.7.9-3.5 3" stroke="#45704b" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span>Tubuh<b>Sehat</b></span></a>';
+      }
+      let account = null;
+      let googleAvailable = false;
+      let authOnline = false;
+      let authMessage = '';
+      let sessionVersion = 0;
+      const accountRoutes = ['login', 'register', 'account'];
+      const authMessages = {
+        invalid_fields: ['Periksa kembali isian formulir.', 'Please check the form fields.'],
+        invalid_login: ['Email atau kata sandi salah. Coba lagi.', 'The email or password is incorrect. Try again.'],
+        email_taken: ['Email ini sudah terdaftar. Masuk dengan metode yang kamu gunakan saat mendaftar.', 'This email is registered. Sign in with the method you used to create the account.'],
+        wait: ['Terlalu banyak percobaan. Coba lagi dalam 15 menit.', 'Too many attempts. Try again in 15 minutes.'],
+        google_off: ['Login Google belum diaktifkan. Kamu bisa menggunakan email.', 'Google sign-in is not set up yet. You can use email.'],
+        offline: ['Layanan akun belum terjangkau. Periksa koneksi lalu coba lagi.', 'The account service is unavailable. Check your connection and try again.'],
+        origin: ['Buka alamat web sesuai APP_ORIGIN di pengaturan server.', 'Use the web address configured as APP_ORIGIN on the server.'],
+        cancelled: ['Proses masuk dengan Google dibatalkan.', 'Google sign-in was cancelled.'],
+        expired: ['Permintaan masuk sudah berakhir. Silakan ulangi.', 'This sign-in request has expired. Please try again.'],
+        login_required: ['Masuk dulu untuk menghubungkan Google.', 'Sign in first to link Google.'],
+        link_first: ['Email ini sudah punya akun. Masuk dengan kata sandi, lalu pilih Hubungkan Google di halaman akun.', 'This email has an account. Sign in with your password, then choose Link Google on your account page.'],
+        mismatch: ['Pilih akun Google dengan email yang sama seperti email akun TubuhSehat ini.', 'Choose a Google account with the same email as this TubuhSehat account.'],
+        google_error: ['Google belum berhasil memverifikasi akun. Coba lagi.', 'Google could not verify the account. Please try again.'],
+        mismatch_password: ['Konfirmasi kata sandi harus sama.', 'Your passwords must match.'],
+        failed: ['Permintaan belum berhasil. Coba lagi.', 'The request failed. Please try again.']
+      };
+      const messageText = key => key ? t(...(authMessages[key] || authMessages.failed)) : '';
+      function accountNav() {
+        const destination = account ? 'account' : 'login';
+        const title = account ? t('Akun saya', 'My account') : t('Masuk', 'Sign in');
+        return `<a class="account-nav" href="#${destination}" aria-label="${title}">${icon('person', 18)}<span>${title}</span></a>`;
+      }
+      const googleIcon = '<svg width="19" height="19" aria-hidden="true" viewBox="0 0 48 48"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.5 9.5 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.7 6.1-15z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1a12 12 0 0 1-18-6.3H6.1V33A20.4 20.4 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.9 27.7a12.3 12.3 0 0 1 0-7.5v-5.3H6.1a20 20 0 0 0 0 18.1l6.8-5.3z"/><path fill="#EA4335" d="M24 12.2c3 0 5.5 1 7.5 2.9l5.7-5.6A19.3 19.3 0 0 0 24 4 20.4 20.4 0 0 0 6.1 14.9l6.8 5.3A12 12 0 0 1 24 12.2z"/></svg>';
+      function googleButton(mode) {
+        const text = mode === 'link' ? t('Hubungkan Google', 'Link Google') : t('Lanjutkan dengan Google', 'Continue with Google');
+        return `<button type="button" id="googleButton" class="btn auth-google" data-mode="${mode}" ${googleAvailable ? '' : 'disabled aria-describedby="googleHint"'}>${googleIcon}${text}</button>` +
+          (googleAvailable ? '' : `<small id="googleHint" class="helper">${authOnline ? messageText('google_off') : messageText('offline')}</small>`);
+      }
+      function accountPage() {
+        const register = page === 'register';
+        const alert = `<p class="auth-status" id="authStatus" role="alert">${esc(messageText(authMessage))}</p>`;
+        let content;
+        if (account) {
+          const methods = [account.emailLogin && t('Email dan kata sandi', 'Email and password'), account.googleLogin && 'Google'].filter(Boolean).join(' · ');
+          content = `<h1>${t('Akun saya', 'My account')}</h1><dl class="account-details">
+            <dt>${t('Nama', 'Name')}</dt><dd>${esc(account.name)}</dd>
+            <dt>Email</dt><dd>${esc(account.email)}</dd><dt>${t('Metode masuk', 'Sign-in methods')}</dt><dd>${methods}</dd></dl>
+            <div class="account-actions">${!account.googleLogin ? googleButton('link') : ''}
+            <a class="btn primary" href="#history">${icon('chart', 18)}${t('Buka pemantauan', 'Open growth log')}</a>
+            <button class="btn secondary" id="signOut" type="button">${t('Keluar', 'Sign out')}</button></div>${alert}`;
+        } else {
+          const heading = register ? t('Buat akun', 'Create an account') : t('Masuk ke TubuhSehat', 'Sign in to TubuhSehat');
+          const pwLabel = t('Kata sandi', 'Password');
+          content = `<h1>${heading}</h1><p class="auth-switch">${register ? t('Sudah punya akun?', 'Already have an account?') : t('Belum punya akun?', 'New to TubuhSehat?')}
+            <a href="#${register ? 'login' : 'register'}">${register ? t('Masuk', 'Sign in') : t('Daftar', 'Register')}</a></p>
+            <form id="authForm" class="stack" method="post" action="/api/auth/${register ? 'register' : 'login'}">
+            ${register ? label(t('Nama lengkap', 'Full name'), '<input name="name" autocomplete="name" maxlength="80" required>') : ''}
+            ${label(t('Alamat email', 'Email address'), '<input name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="nama@contoh.com" required>')}
+            ${label(pwLabel, '<input name="password" type="password" autocomplete="' + (register ? 'new-password' : 'current-password') + '" maxlength="128" ' + (register ? 'minlength="8" aria-describedby="passwordHint" ' : '') + 'required>' + (register ? '<small id="passwordHint">' + t('Gunakan minimal 8 karakter.', 'Use at least 8 characters.') + '</small>' : ''))}
+            ${register ? label(t('Konfirmasi kata sandi', 'Confirm password'), '<input name="confirm" type="password" autocomplete="new-password" maxlength="128" required>') : ''}
+            ${alert}<button type="submit" class="btn primary">${register ? t('Daftar dengan email', 'Register with email') : t('Masuk dengan email', 'Sign in with email')}</button>
+            </form><div class="auth-divider">${t('atau', 'or')}</div>${googleButton(register ? 'register' : 'login')}`;
+        }
+        return `<div class="shell auth-shell">${crumb(page)}<div class="auth-layout">
+          <section class="auth-panel">${content}</section><div class="auth-photo shot0" aria-hidden="true"></div>
+          </div></div>`;
+      }
+      function historyKey() {
+        return account ? 'history.' + account.id : 'history';
+      }
+      function applyAccount(next) {
+        if ((account?.id || null) !== (next?.id || null)) {
+          account = next;
+          inFlight++;
+          records = loadRecords();
+          historyAlias = '';
+          formDraft = { alias: '', date: today(), age: '', sex: '', weight: '', height: '', muac: '' };
+          lastResult = null;
+          calcError = '';
+          consultDraft = { topic: 'growth', question: '', phone: '' };
+        } else account = next;
+      }
+      async function refreshSession(initial = false) {
+        const ticket = ++sessionVersion;
+        const previous = JSON.stringify([account, googleAvailable, authOnline]);
+        try {
+          const response = await fetch('/api/auth/session', { cache: 'no-store', signal: AbortSignal.timeout(7000) });
+          if (!response.ok) throw Error();
+          const data = await response.json();
+          if (ticket !== sessionVersion) return;
+          applyAccount(data.user);
+          authOnline = true;
+          googleAvailable = data.googleEnabled;
+        } catch {
+          if (ticket !== sessionVersion) return;
+          authOnline = false;
+          googleAvailable = false;
+        }
+        if (initial || previous !== JSON.stringify([account, googleAvailable, authOnline])) render();
+      }
+      function broadcastAccountChange() {
+        write('accountChange', Date.now() + '-' + Math.random());
+      }
+      async function authPost(action, data = {}) {
+        let response;
+        try {
+          response = await fetch('/api/auth/' + action, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data), signal: AbortSignal.timeout(15000)
+          });
+        } catch { throw Error('offline'); }
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw Error(body.error || 'failed');
+        return body;
+      }
+      function bindAccount() {
+        const status = $('#authStatus');
+        async function run(button, action) {
+          if (button.disabled) return;
+          button.disabled = true;
+          status.textContent = t('Mohon tunggu…', 'Please wait…');
+          try { await action(); } catch (err) {
+            authMessage = Object.hasOwn(authMessages, err.message) ? err.message : 'failed';
+            status.textContent = messageText(authMessage);
+          } finally { button.disabled = false; }
+        }
+        const form = $('#authForm');
+        if (form) {
+          form.oninput = () => {
+            authMessage = '';
+            status.textContent = '';
+            form.elements.confirm?.setCustomValidity('');
+          };
+          form.onsubmit = (event) => {
+            event.preventDefault();
+            const data = Object.fromEntries(new FormData(form));
+            if (page === 'register' && data.password !== data.confirm) {
+              form.elements.confirm.setCustomValidity(messageText('mismatch_password'));
+              form.elements.confirm.reportValidity();
+              return;
+            }
+            const action = page === 'register' ? 'register' : 'login';
+            run(form.querySelector('[type=submit]'), async () => {
+              const result = await authPost(action, data);
+              sessionVersion++;
+              applyAccount(result.user);
+              broadcastAccountChange();
+              authMessage = '';
+              location.hash = 'account';
+              notify(action === 'register' ? t('Akun berhasil dibuat.', 'Account created.') : t('Berhasil masuk.', 'Signed in.'));
+            });
+          };
+        }
+        const google = $('#googleButton');
+        if (google) google.onclick = () => run(google, async () => {
+          const result = await authPost('google/start', { mode: google.dataset.mode });
+          location.assign(result.url);
+        });
+        const out = $('#signOut');
+        if (out) out.onclick = () => run(out, async () => {
+          await authPost('logout');
+          sessionVersion++;
+          applyAccount(null);
+          broadcastAccountChange();
+          authMessage = '';
+          location.hash = 'login';
+          notify(t('Kamu sudah keluar.', 'You are signed out.'));
+        });
+      }
+      const pages = {
+        login: ['Masuk', 'Sign in'], register: ['Daftar', 'Register'], account: ['Akun saya', 'My account'],
+        home: ['Beranda', 'Home'],
+        calc: ['Kalkulator', 'Calculator'],
+        history: ['Pemantauan', 'Growth log'],
+        guide: ['Panduan makan', 'Food guide'],
+        budget: ['Anggaran', 'Food budget'],
+        consult: ['Konsultasi', 'Consultation'],
+        pmt: ['PMT lokal', 'Local food support'],
+        topics: ['Topik gizi', 'Nutrition topics'],
+      };
+      let page;
+      function route() {
+        const name = location.hash.slice(1);
+        if (accountRoutes.includes(name)) {
+          const target = account ? 'account' : name === 'account' ? 'login' : name;
+          if (name !== target) window.history.replaceState(null, '', '#' + target);
+          return target;
+        }
+        return Object.hasOwn(pages, name) ? name : 'home';
+      }
+      function navLink(key) {
+        return (
+          '<a href="#' +
+          key +
+          '" ' +
+          (page === key ? 'aria-current="page"' : '') +
+          '>' +
+          t(...pages[key]) +
+          '</a>'
+        );
+      }
+      function chrome() {
+        document.documentElement.lang = lang;
+        document.documentElement.dataset.theme = theme;
+        document.title = t(...pages[page]) + ' · TubuhSehat';
+        $('#skip').textContent = t('Lewati ke isi', 'Skip to content');
+        $('#header').innerHTML =
+          '<div class="shell bar">' +
+          brand() +
+          '<nav class="desktop" aria-label="' +
+          t('Navigasi utama', 'Main navigation') +
+          '">' +
+          ['home', 'calc', 'history', 'guide', 'pmt', 'consult'].map(navLink).join('') +
+          '</nav><div class="tools">' + accountNav() + '<button class="language" id="language" aria-label="' +
+          t('Switch to English', 'Ganti ke Bahasa Indonesia') +
+          '">' +
+          icon('globe', 17) +
+          ' ' +
+          lang.toUpperCase() +
+          '</button><button class="round" id="theme" aria-label="' +
+          t('Ganti ke mode ', 'Switch to ') +
+          (theme === 'light' ? t('gelap', 'dark mode') : t('terang', 'light mode')) +
+          '">' +
+          icon(theme === 'light' ? 'moon' : 'sun', 18) +
+          '</button><button class="round" id="menubtn" aria-label="Menu" aria-expanded="false" aria-controls="drop">' +
+          icon('menu', 19) +
+          '</button></div><nav class="dropdown" id="drop" hidden aria-label="Menu">' +
+          Object.keys(pages).filter(key => !accountRoutes.includes(key)).concat(account ? ['account'] : ['login', 'register']).map(navLink).join('') +
+          '</nav></div>';
+        $('#footer').innerHTML =
+          '<div class="footwrap"><div class="shell footgrid"><div class="footbrand">' +
+          brand() +
+          '<p>' +
+          t('Teman keluarga untuk memahami gizi, memantau tumbuh kembang, dan merencanakan makanan sehat yang terjangkau.', 'A family companion for nutrition education, growth monitoring and affordable healthy meals.') +
+          '</p><span class="footnote">' + t('Edukasi dan skrining awal · bukan pengganti diagnosis tenaga kesehatan.', 'Education and early screening · not a substitute for professional diagnosis.') +
+          '</span></div><div class="footlinks"><h3>' + t('Jelajahi', 'Explore') + '</h3>' +
+          ['home','calc','history','guide','budget','pmt'].map((key) => '<a href="#' + key + '">' + t(...pages[key]) + '</a>').join('') +
+          '</div><div class="footlinks"><h3>' + t('Dukungan', 'Support') + '</h3><a href="#consult">' + t('Konsultasi gizi', 'Nutrition consultation') + '</a><a href="https://www.google.com/maps/search/?api=1&query=puskesmas" target="_blank" rel="noreferrer">' + t('Cari Puskesmas', 'Find a health centre') + '</a><a href="' + resources.kia + '" target="_blank" rel="noreferrer">Buku KIA Kemenkes</a></div><div class="footlinks"><h3>' + t('Sumber tepercaya', 'Trusted references') + '</h3><a href="' + resources.standards + '" target="_blank" rel="noreferrer">' + t('Standar Antropometri Kemenkes', 'Indonesia growth standards') + '</a><a href="' + resources.who + '" target="_blank" rel="noreferrer">WHO Child Growth Standards</a><a href="' + resources.pmt + '" target="_blank" rel="noreferrer">' + t('Panduan PMT Pangan Lokal 2025', 'Local Food Supplement Guide 2025') + '</a></div></div><div class="shell footbottom"><span>© ' + new Date().getFullYear() + ' TubuhSehat</span><span>' + t('Dibuat untuk mendukung keluarga dan layanan kesehatan primer.', 'Made to support families and primary healthcare.') + '</span></div></div>';
+        $('#language').onclick = () => {
+          capture();
+          lang = lang === 'id' ? 'en' : 'id';
+          write('language', lang);
+          render();
+          $('#language').focus();
+        };
+        $('#theme').onclick = () => {
+          theme = theme === 'light' ? 'dark' : 'light';
+          write('theme', theme);
+          chrome();
+          $('#theme').focus();
+        };
+        $('#menubtn').onclick = () => {
+          const closed = $('#drop').hidden;
+          $('#drop').hidden = !closed;
+          $('#menubtn').setAttribute('aria-expanded', String(closed));
+        };
+      }
+      function closeMenu() {
+        if ($('#drop')) {
+          $('#drop').hidden = true;
+          $('#menubtn').setAttribute('aria-expanded', 'false');
+        }
+      }
+      $('#skip').addEventListener('click', (e) => {
+        e.preventDefault();
+        $('#main').focus();
+        $('#main').scrollIntoView();
+      });
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#menubtn,#drop') || e.target.closest('#drop a')) closeMenu();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !$('#drop').hidden) {
+          closeMenu();
+          $('#menubtn').focus();
+        }
+      });
+      function crumb(key) {
+        return (
+          '<div class="crumb"><a href="#home">' +
+          t(...pages.home) +
+          '</a><span>/</span>' +
+          t(...pages[key]) +
+          '</div>'
+        );
+      }
+      function pageHead(key, title, desc) {
+        return (
+          '<div class="shell inner">' +
+          crumb(key) +
+          '<div class="pagehead"><h1>' +
+          title +
+          '</h1><p>' +
+          desc +
+          '</p></div>'
+        );
+      }
+      function btn(key, label, ic, alt = false) {
+        return (
+          '<a class="btn ' +
+          (alt ? 'secondary' : 'primary') +
+          '" href="#' +
+          key +
+          '">' +
+          icon(ic, 18) +
+          label +
+          '</a>'
+        );
+      }
+      const resources = {
+        standards: 'https://jdih.kemkes.go.id/storage/documents/pdfs/2020permenkes002.pdf',
+        who: 'https://www.who.int/tools/child-growth-standards',
+        muac: 'https://www.who.int/tools/elena/interventions/food-children-mam',
+        kia: 'https://kesprimkom.kemkes.go.id/assets/uploads/contents/others/Buku_KIA_2024.pdf',
+        pmt: 'https://jdih.kemkes.go.id/common/dokumen/2025Kepdirjenkesprimkom576.pdf',
+        mal: 'https://www.who.int/news-room/fact-sheets/detail/malnutrition',
+      };
+      const topics = [
+        [
+          'ruler',
+          'Stunting',
+          'Stunting',
+          'Panjang atau tinggi anak lebih rendah dari acuan usianya.',
+          'A child is shorter than expected for their age.',
+          'Ukur panjang atau tinggi dengan posisi yang benar. Jika hasil menunjukkan anak pendek, bawa buku KIA ke puskesmas agar petugas menilai tren pertumbuhan, pola makan dan riwayat sakit.',
+          'Measure length or height in the correct position. If the result indicates short stature, take the child’s health record to a clinic for a review of growth, feeding and illness.',
+        ],
+        [
+          'scale',
+          'Wasting',
+          'Wasting',
+          'Berat anak terlalu rendah dibandingkan panjang atau tingginya.',
+          'A child weighs too little for their length or height.',
+          'Anak dapat kehilangan berat saat sakit atau kurang makan. Periksakan segera bila anak tampak sangat kurus. Jika kedua kaki bengkak atau anak tidak bisa minum atau menyusu, segera ke IGD.',
+          'Children may lose weight during illness or when they eat too little. Seek prompt care for visible severe thinness. Go to emergency care if both feet are swollen or the child cannot drink or breastfeed.',
+        ],
+        [
+          'heart',
+          'Gizi lebih & obesitas',
+          'Overweight & obesity',
+          'Berat anak lebih tinggi dari acuan untuk panjang atau tingginya.',
+          'A child weighs more than expected for their length or height.',
+          'Sediakan air putih untuk anak yang sudah makan, ajak bermain aktif sesuai usia, dan biasakan makan bersama. Bila hasil skrining tinggi, diskusikan pola pertumbuhan dengan petugas sebelum membatasi porsi.',
+          'Offer water to children who have started solids, encourage age-appropriate active play, and eat together. Discuss a high screening result with a clinician before restricting portions.',
+        ],
+        [
+          'leaf',
+          'Kekurangan zat gizi mikro',
+          'Micronutrient deficiencies',
+          'Zat besi, vitamin A dan yodium dibutuhkan meski jumlahnya kecil.',
+          'Children need small amounts of iron, vitamin A and iodine.',
+          'Berat dan tinggi saja tidak dapat menunjukkan kekurangan vitamin atau mineral. Daging dan kacang-kacangan menyumbang zat besi, sedangkan sayuran hijau tua membantu memenuhi kebutuhan vitamin A. Untuk masakan keluarga yang memakai garam, pilih garam beryodium. Jika anak sering pucat atau mudah lelah, tanyakan kepada petugas apakah pemeriksaan atau suplemen diperlukan.',
+          'Weight and height alone cannot identify vitamin or mineral deficiencies. Meat and beans supply iron, while dark green vegetables help meet vitamin A needs. When using salt in family cooking, choose iodized salt. If a child often looks pale or tires easily, ask a clinician about assessment and supplements.',
+        ],
+      ];
+      function topicList() {
+        return (
+          '<div class="topiclist">' +
+          topics
+            .map(
+              ([ic, id, en, di, de, ai, ae]) =>
+                '<details><summary><span class="topicIcon">' +
+                icon(ic, 22) +
+                '</span><span><strong>' +
+                t(id, en) +
+                '</strong><small>' +
+                t(di, de) +
+                '</small></span><span class="expand">' +
+                icon('plus', 17) +
+                '</span></summary><p>' +
+                t(ai, ae) +
+                '</p></details>',
+            )
+            .join('') +
+          '</div>'
+        );
+      }
+      const features = [
+        [
+          'calc',
+          'calc',
+          'moss',
+          'Kalkulator gizi',
+          'Growth calculator',
+          'Cek tinggi dan berat anak sesuai usianya.',
+          'Check height and weight for your child’s age.',
+        ],
+        [
+          'history',
+          'chart',
+          'peach',
+          'Pantau pertumbuhan',
+          'Track growth',
+          'Catat berat, tinggi dan LILA; lihat grafik serta peringatan dini.',
+          'Record weight, height and MUAC; view charts and early alerts.',
+        ],
+        [
+          'budget',
+          'wallet',
+          'lav',
+          'Anggaran makan',
+          'Food budget',
+          'Hitung biaya bahan untuk menu sehari-hari.',
+          'Estimate ingredient costs for everyday meals.',
+        ],
+        [
+          'consult',
+          'talk',
+          'blue',
+          'Konsultasi gizi',
+          'Nutrition consultation',
+          'Siapkan pertanyaan untuk petugas kesehatan.',
+          'Prepare questions for a healthcare professional.',
+        ],
+      ];
+      let slide = 0;
+      function gallery() {
+        return (
+          '<div class="hero-photo shot' +
+          slide +
+          '" role="img" aria-label="' +
+          t(...photoLabels[slide]) +
+          '"></div><div class="photo-controls" role="group" aria-label="' +
+          t('Pilihan foto', 'Choose a photo') +
+          '">' +
+          photoLabels
+            .map(
+              (row, i) =>
+                '<button type="button" data-slide="' +
+                i +
+                '" aria-label="' +
+                esc(t(...row)) +
+                '" aria-pressed="' +
+                (slide === i) +
+                '"></button>',
+            )
+            .join('') +
+          '</div>'
+        );
+      }
+      function home() {
+        return (
+          '<div class="shell home"><section class="hero"><div class="herocopy"><div class="eyebrow"><span class="eyeline"></span>' +
+          t('PANDUAN GIZI KELUARGA', 'FAMILY NUTRITION GUIDE') +
+          '</div><h1>' +
+          t('Gizi seimbang,<br><em>tumbuh sehat.</em>', 'Balanced meals,<br><em>healthy growth.</em>') +
+          '</h1><p>' +
+          t(
+            'Kenali kebutuhan gizi si kecil, pantau pertumbuhannya, dan susun menu bergizi yang ramah di kantong keluarga.',
+            'Understand your child’s nutrition, follow their growth and plan nourishing meals that fit your family budget.',
+          ) +
+          '</p><div class="actions">' +
+          btn('calc', t('Cek status gizi', 'Check growth'), 'calc') +
+          btn('guide', t('Panduan makan', 'Food guide'), 'book', true) +
+          '</div><div class="hero-arcs" aria-hidden="true"></div></div><div id="gallery">' +
+          gallery() +
+          '</div></section><section class="feature-section"><div class="sectitle"><div class="eyebrow"><span class="eyeline"></span>' +
+          t('ALAT BANTU', 'FAMILY TOOLKIT') +
+          '</div><h2>' +
+          t('Mulai dari sini', 'Start here') +
+          '</h2></div><div class="cards">' +
+          features
+            .map(
+              ([key, ic, c, id, en, di, de]) =>
+                '<a href="#' +
+                key +
+                '" class="feature ' +
+                c +
+                '"><span class="tileicon">' +
+                icon(ic, 25) +
+                '</span><h3>' +
+                t(id, en) +
+                '</h3><p>' +
+                t(di, de) +
+                '</p></a>',
+            )
+            .join('') +
+          '</div></section><section class="home-topics"><div><div class="eyebrow"><span class="eyeline"></span>' +
+          t('EDUKASI GIZI', 'NUTRITION LIBRARY') +
+          '</div><h2>' +
+          t('Kenali masalah<br>gizi anak', 'Understand child<br>nutrition') +
+          '</h2><p>' +
+          t(
+            'Buka topik untuk mengenali tandanya dan mengetahui kapan perlu mencari bantuan.',
+            'Open a topic to understand what to look for and when to get help.',
+          ) +
+          '</p></div>' +
+          topicList() +
+          '</section><section class="about"><div class="aboutphoto shot2" role="img" aria-label="' +
+          t(...photoLabels[2]) +
+          '"></div><div><div class="eyebrow"><span class="eyeline"></span>' +
+          t('TENTANG TUBUHSEHAT', 'ABOUT TUBUHSEHAT') +
+          '</div><h2>' +
+          t('Teman keluarga di meja makan', 'A companion at the family table') +
+          '</h2><p>' +
+          t(
+            'TubuhSehat membantu orang tua dan pengasuh balita memahami hasil ukur dari posyandu serta menerapkannya dalam pilihan makanan sehari-hari. Mulai dengan mengukur anak, simpan hasilnya di browser ini, lalu pilih ide menu sesuai usia dan harga bahan di pasar sekitar.',
+            'TubuhSehat helps parents and caregivers understand growth measurements from health visits and make everyday food choices. Start with a measurement, save it in this browser, then explore meal ideas for your child’s age and local food prices.',
+          ) +
+          '</p><p>' +
+          t(
+            'Catatan pengukuran dan pertanyaan dari sini bisa dibawa ke puskesmas untuk menyusun langkah berikutnya bersama petugas gizi.',
+            'Bring your growth records and questions to a clinic to plan your next steps with a nutrition professional.',
+          ) +
+          '</p>' + btn('pmt', t('Lihat panduan PMT lokal', 'Explore local food support'), 'bowl', true) + '</div></section></div>'
+        );
+      }
+      function topicPage() {
+        return (
+          pageHead(
+            'topics',
+            t('Masalah gizi anak', 'Child nutrition topics'),
+            t(
+              'Pilih topik untuk membaca penjelasan dan langkah yang bisa Anda ambil.',
+              'Choose a topic for an explanation and practical next steps.',
+            ),
+          ) +
+          topicList() +
+          source(resources.mal, 'WHO · Malnutrition') +
+          source('https://www.who.int/health-topics/micronutrients', 'WHO · Micronutrients') +
+          '</div>'
+        );
+      }
+      function source(url, label) {
+        return (
+          '<p class="source">' +
+          t('Acuan', 'Reference') +
+          ' · <a href="' +
+          url +
+          '" rel="noreferrer" target="_blank">' +
+          label +
+          '</a></p>'
+        );
+      }
+      const statusNames = {
+        severeStunting: ['Sangat pendek', 'Severely stunted'],
+        stunting: ['Pendek', 'Stunted'],
+        normalHeight: ['Normal', 'Normal'],
+        tall: ['Tinggi', 'Tall'],
+        severeWasting: ['Gizi buruk (sangat kurus)', 'Severe wasting'],
+        wasting: ['Gizi kurang (kurus)', 'Wasting'],
+        normalWeight: ['Gizi baik', 'Normal weight for length/height'],
+        riskOverweight: ['Berisiko gizi lebih', 'Possible risk of overweight'],
+        overweight: ['Gizi lebih', 'Overweight'],
+        obesity: ['Obesitas', 'Obesity'],
+        outOfRange: ['Di luar tabel rujukan', 'Outside reference range'],
+        severeMuac: ['LILA < 11,5 cm · perlu pemeriksaan segera', 'MUAC < 11.5 cm · prompt assessment needed'],
+        moderateMuac: ['LILA 11,5–<12,5 cm · perlu penilaian', 'MUAC 11.5–<12.5 cm · assessment needed'],
+        muacOk: ['LILA ≥ 12,5 cm · tidak menunjukkan wasting menurut ambang LILA', 'MUAC ≥ 12.5 cm · no wasting by MUAC threshold'],
+        notRecorded: ['Belum diukur', 'Not recorded'],
+        notApplicable: ['Tidak dinilai untuk usia ini', 'Not assessed at this age'],
+      };
+      const statusText = (key) => (statusNames[key] ? t(...statusNames[key]) : '—');
+      let formDraft = { alias: '', date: today(), age: '', sex: '', weight: '', height: '', muac: '' },
+        lastResult = null,
+        calcError = '',
+        inFlight = 0,
+        historyAlias = '';
+      let records = loadRecords();
+      function loadRecords() {
+        const storedLog = read(historyKey(), []);
+        return Array.isArray(storedLog)
+        ? storedLog.filter(
+            (x) =>
+              x &&
+              typeof x.alias === 'string' &&
+              typeof x.date === 'string' &&
+              Number.isInteger(x.age) &&
+              Object.hasOwn(statusNames, x.heightStatus) &&
+              Object.hasOwn(statusNames, x.weightStatus) &&
+              Number.isFinite(x.weight) &&
+              Number.isFinite(x.height) &&
+              (x.muac == null || Number.isFinite(x.muac)),
+          )
+        : [];
+      }
+      function aliases() {
+        return [...new Set(records.map((x) => x.alias))].sort((a, b) => a.localeCompare(b));
+      }
+      function label(text, field) {
+        return '<label><span>' + text + '</span>' + field + '</label>';
+      }
+      function input(name, type, attrs = '') {
+        return (
+          '<input name="' +
+          name +
+          '" type="' +
+          type +
+          '" value="' +
+          esc(formDraft[name]) +
+          '" ' +
+          attrs +
+          '>'
+        );
+      }
+      function option(key, name, value) {
+        return (
+          '<option value="' +
+          esc(key) +
+          '" ' +
+          (value === key ? 'selected' : '') +
+          '>' +
+          esc(name) +
+          '</option>'
+        );
+      }
+      function measureLabel() {
+        let age = $('[name="age"]')?.value ?? formDraft.age;
+        return age === ''
+          ? t('Panjang atau tinggi (cm)', 'Length or height (cm)')
+          : Number(age) < 24
+            ? t('Panjang telentang (cm)', 'Recumbent length (cm)')
+            : t('Tinggi berdiri (cm)', 'Standing height (cm)');
+      }
+      function measureHelp() {
+        return t(
+          'Di bawah 24 bulan, ukur panjang anak saat telentang. Mulai 24 bulan, ukur tinggi saat berdiri tanpa alas kaki. Gunakan umur dalam bulan penuh pada tanggal pengukuran.',
+          'Below 24 months, measure length lying down. From 24 months, measure standing height without shoes. Use completed months on the measurement date.',
+        );
+      }
+      function calculator() {
+        return (
+          pageHead(
+            'calc',
+            t('Kalkulator status gizi', 'Growth calculator'),
+            t(
+              'Masukkan hasil pengukuran anak usia 0–59 bulan untuk melihat panjang/tinggi menurut umur, berat menurut panjang/tinggi, serta skrining LILA.',
+              'Enter measurements for a child aged 0–59 months to review length/height-for-age, weight-for-length/height and MUAC screening.',
+            ),
+          ) +
+          '<div class="split"><section class="panel"><div class="paneltitle">' +
+          icon('calc') +
+          '<h2>' +
+          t('Data pengukuran', 'Measurement details') +
+          '</h2></div><form id="calcForm" class="formgrid">' +
+          label(
+            t('Nama panggilan atau kode anak', 'Child nickname or code'),
+            input(
+              'alias',
+              'text',
+              'required maxlength="40" list="aliases" autocomplete="off" placeholder="' +
+                t('Misalnya, Anak A', 'For example, Child A') +
+                '" pattern=".*[^ ].*"',
+            ) +
+              '<datalist id="aliases">' +
+              aliases()
+                .map((a) => '<option value="' + esc(a) + '">')
+                .join('') +
+              '</datalist>',
+          ) +
+          label(
+            t('Tanggal pengukuran', 'Measurement date'),
+            input('date', 'date', 'required max="' + today() + '"'),
+          ) +
+          label(
+            t('Umur (bulan penuh)', 'Age (completed months)'),
+            input('age', 'number', 'min="0" max="59" step="1" required placeholder="0–59"'),
+          ) +
+          label(
+            t('Jenis kelamin', 'Sex'),
+            '<select required name="sex">' +
+              option('', t('Pilih', 'Select'), formDraft.sex) +
+              option('f', t('Perempuan', 'Female'), formDraft.sex) +
+              option('m', t('Laki-laki', 'Male'), formDraft.sex) +
+              '</select>',
+          ) +
+          label(
+            t('Berat badan (kg)', 'Weight (kg)'),
+            input('weight', 'number', 'min="0.01" max="100" step="0.01" required placeholder="12"'),
+          ) +
+          label(
+            '<b id="measureLabel">' + measureLabel() + '</b>',
+            input('height', 'number', 'min="25" max="160" step="0.1" required placeholder="85"'),
+          ) +
+          '<div id="muacField" class="full" hidden>' +
+          label(t('Lingkar lengan atas (LILA/MUAC) · cm', 'Mid-upper arm circumference (MUAC) · cm'), input('muac', 'number', 'min="5" max="30" step="0.1" placeholder="12.5"') + '<small>' + t('Opsional untuk anak usia 6–59 bulan. Ukur titik tengah lengan kiri menggunakan pita LILA.', 'Optional for children aged 6–59 months. Measure the midpoint of the left upper arm using a MUAC tape.') + '</small>') +
+          '</div><p class="helper full">' +
+          measureHelp() +
+          '</p><button class="btn primary full">' +
+          icon('calc', 18) +
+          t('Hitung status gizi', 'Calculate status') +
+          '</button></form></section><aside class="panel result" id="result" aria-live="polite">' +
+          resultBox() +
+          '</aside></div>' +
+          source(resources.standards, 'Kemenkes RI · Permenkes No. 2/2020') +
+          '</div>'
+        );
+      }
+      function resultBox() {
+        if (calcError)
+          return '<h2>' + t('Periksa kembali', 'Please check') + '</h2><p>' + calcError + '</p>';
+        if (!lastResult)
+          return (
+            '<span class="tileicon moss">' +
+            icon('chart', 25) +
+            '</span><h2>' +
+            t('Hasil skrining', 'Screening result') +
+            '</h2><p>' +
+            t(
+              'Setelah dihitung, hasil dan langkah selanjutnya akan muncul di sini.',
+              'Your results and next steps will appear here after calculation.',
+            ) +
+            '</p><p class="helper">' +
+            t(
+              'Hasil adalah perkiraan dari tabel antropometri. Petugas kesehatan dapat memeriksa ulang pengukuran serta menilai kondisi anak secara menyeluruh.',
+              'Results are estimates from growth reference tables. A healthcare professional can repeat the measurements and assess your child’s overall health.',
+            ) +
+            '</p>'
+          );
+        const r = lastResult,
+          h = r.heightStatus,
+          w = r.weightStatus;
+        let advice = t(
+          'Lanjutkan pemantauan berkala di posyandu dan bawa catatan ini saat kunjungan.',
+          'Continue routine growth checks and take this record to the next visit.',
+        );
+        if (r.muacStatus === 'severeMuac')
+          advice = t(
+            'LILA berada di bawah ambang skrining WHO. Bawa anak ke Puskesmas/fasilitas kesehatan hari ini untuk pemeriksaan lengkap. Hasil ini bukan diagnosis.',
+            'MUAC is below the WHO screening threshold. Take the child to a health centre today for a full assessment. This result is not a diagnosis.',
+          );
+        else if (w === 'severeWasting')
+          advice = t(
+            'Segera periksakan anak ke fasilitas kesehatan hari ini.',
+            'Take your child to a healthcare facility today.',
+          );
+        else if (r.muacStatus === 'moderateMuac')
+          advice = t(
+            'LILA berada pada rentang yang memerlukan penilaian petugas. Segera konsultasikan ke Puskesmas untuk pemeriksaan dan tindak lanjut.',
+            'MUAC is in a range that needs assessment. Consult a health centre promptly for examination and follow-up.',
+          );
+        else if (w === 'outOfRange')
+          advice = t(
+            'Ukuran ini di luar rentang tabel berat menurut panjang atau tinggi. Periksa satuan, ulangi pengukuran dan minta petugas menilainya.',
+            'This measurement is outside the weight-for-length/height table. Check units, measure again and ask a clinician to assess it.',
+          );
+        else if (h !== 'normalHeight' || w !== 'normalWeight')
+          advice = t(
+            'Bawa hasil ini dan buku KIA ke puskesmas untuk pengukuran ulang, penilaian tren dan saran makan sesuai kebutuhan anak.',
+            'Take this result and your child’s health record to a clinic for a repeat measurement, growth review and individual feeding advice.',
+          );
+        return (
+          '<div class="paneltitle">' +
+          icon('chart') +
+          '<h2>' +
+          t('Hasil skrining', 'Screening result') +
+          '</h2></div><p>' +
+          esc(r.alias) +
+          ' · ' +
+          r.age +
+          ' ' +
+          t('bulan', 'months') +
+          '</p><div class="reading"><small>' +
+          t('Panjang/tinggi menurut umur', 'Length/height for age') +
+          '</small><strong>' +
+          statusText(h) +
+          '</strong></div><div class="reading"><small>' +
+          t('Berat menurut panjang/tinggi', 'Weight for length/height') +
+          '</small><strong>' +
+          statusText(w) +
+          '</strong></div><div class="reading"><small>' + t('Lingkar lengan atas · skrining 6–59 bulan', 'Mid-upper arm circumference · 6–59 month screening') + '</small><strong>' + statusText(r.muacStatus || 'notRecorded') + '</strong></div><p>' +
+          advice +
+          '</p><p class="helper">' +
+          t(
+            'Kedua kaki bengkak atau anak tidak bisa minum/menyusu? Segera ke IGD, apa pun hasil skrining.',
+            'If both feet are swollen or the child cannot drink or breastfeed, seek emergency care regardless of the result.',
+          ) +
+          '</p><p class="helper">' + t('Ambang LILA ini hanya untuk skrining anak usia 6–59 bulan dan tidak menggantikan pemeriksaan lengkap.', 'These MUAC thresholds are only for screening children aged 6–59 months and do not replace a full assessment.') + '</p><button class="btn primary" id="saveRecord">' +
+          icon('plus', 17) +
+          t('Simpan ke pemantauan', 'Save to growth log') +
+          '</button>'
+        );
+      }
+      function captureCalc() {
+        const f = $('#calcForm');
+        if (f) formDraft = Object.fromEntries(new FormData(f));
+      }
+      async function calculate(e) {
+        e.preventDefault();
+        captureCalc();
+        const v = {
+          ...formDraft,
+          alias: formDraft.alias.trim(),
+          age: Number(formDraft.age),
+          height: Number(formDraft.height),
+          weight: Number(formDraft.weight),
+          muac: formDraft.muac === '' || Number(formDraft.age) < 6 ? null : Number(formDraft.muac),
+        };
+        if (!v.alias) {
+          const a = $('[name=alias]');
+          a.setCustomValidity(t('Isi kode anak.', 'Enter a child code.'));
+          a.reportValidity();
+          return;
+        }
+        const ticket = ++inFlight;
+        lastResult = null;
+        calcError = '';
+        const box = $('#result');
+        box.textContent = t('Menghitung…', 'Calculating…');
+        try {
+          const response = await fetch('/api/status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ age: v.age, sex: v.sex, height: v.height, weight: v.weight, muac: v.muac }),
+          });
+          if (!response.ok) throw Error();
+          const result = await response.json();
+          if (ticket !== inFlight) return;
+          lastResult = { ...v, ...result };
+        } catch {
+          if (ticket !== inFlight) return;
+          calcError = t(
+            'Perhitungan belum tersedia. Pastikan server Node.js berjalan, lalu coba lagi.',
+            'The calculation is unavailable. Check that the Node.js server is running and try again.',
+          );
+        }
+        if (page === 'calc') $('#result').innerHTML = resultBox();
+      }
+      function notify(message) {
+        const n = $('#notice');
+        n.textContent = message;
+        n.classList.add('show');
+        clearTimeout(notify.timer);
+        notify.timer = setTimeout(() => n.classList.remove('show'), 3700);
+      }
+      function saveRecord() {
+        if (!lastResult) return;
+        const r = { ...lastResult };
+        const key = (x) => x.alias === r.alias && x.date === r.date;
+        if (
+          records.some(key) &&
+          !confirm(
+            t(
+              'Ganti catatan anak ini pada tanggal yang sama?',
+              'Replace this child’s record for the same date?',
+            ),
+          )
+        )
+          return;
+        const next = [...records.filter((x) => !key(x)), r];
+        if (!write(historyKey(), next)) {
+          notify(
+            t('Browser tidak dapat menyimpan catatan ini.', 'This browser could not save the record.'),
+          );
+          return;
+        }
+        records = next;
+        historyAlias = r.alias;
+        location.hash = 'history';
+        notify(t('Pengukuran tersimpan.', 'Measurement saved.'));
+      }
+      function growthAlert(list) {
+        const sorted = [...list].sort((a, b) => a.date.localeCompare(b.date));
+        const latest = sorted.at(-1);
+        const previous = sorted.at(-2);
+        if (!latest) return null;
+        if (latest.muacStatus === 'severeMuac')
+          return { level: 'danger', title: t('LILA perlu pemeriksaan segera', 'MUAC needs prompt assessment'), text: t('Hasil LILA berada di bawah 11,5 cm. Bawa anak ke fasilitas kesehatan hari ini untuk pemeriksaan lengkap.', 'MUAC is below 11.5 cm. Take the child to a health facility today for a full assessment.') };
+        if (latest.weightStatus === 'severeWasting' || latest.heightStatus === 'severeStunting')
+          return { level: 'danger', title: t('Hasil skrining perlu pemeriksaan', 'Screening result needs assessment'), text: t('Salah satu indikator berada pada kategori sangat rendah. Segera minta pemeriksaan lengkap dari tenaga kesehatan.', 'One indicator is in a very low category. Seek a full assessment from a healthcare professional promptly.') };
+        if (latest.muacStatus === 'moderateMuac')
+          return { level: 'warning', title: t('LILA perlu ditindaklanjuti', 'MUAC needs follow-up'), text: t('Hasil LILA berada pada rentang 11,5–<12,5 cm. Minta petugas Puskesmas menilai kondisi dan rencana tindak lanjut.', 'MUAC is in the 11.5–<12.5 cm range. Ask a health worker to assess the child and plan follow-up.') };
+        const gapDays = previous ? (Date.parse(latest.date) - Date.parse(previous.date)) / 86400000 : 0;
+        if (previous && gapDays >= 20 && latest.weight <= previous.weight)
+          return { level: 'warning', title: t('Berat badan tidak bertambah', 'Weight has not increased'), text: t('Berat badan mendatar atau menurun dibanding pengukuran sebelumnya. Periksa ulang alat dan cara ukur, lalu bawa Buku KIA ke Posyandu/Puskesmas untuk penilaian tren.', 'Weight is flat or lower than the previous measurement. Check the scale and measurement technique, then take the child health record to Posyandu/health centre for a growth review.') };
+        if (latest.weightStatus === 'wasting' || latest.heightStatus === 'stunting' || latest.heightStatus === 'severeStunting')
+          return { level: 'warning', title: t('Perlu ditinjau petugas', 'Needs health-worker review'), text: t('Ada indikator yang perlu ditinjau. Bawa catatan ini dan Buku KIA ke Puskesmas untuk konfirmasi pengukuran dan konseling.', 'An indicator needs review. Take this record and the child health record to a health centre for measurement confirmation and counselling.') };
+        return { level: 'ok', title: t('Belum ada peringatan dari catatan ini', 'No alert from these records'), text: t('Teruskan pemantauan rutin. Satu hasil skrining tidak menggantikan penilaian menyeluruh oleh petugas kesehatan.', 'Continue routine monitoring. A single screening result does not replace a full health-worker assessment.') };
+      }
+      function chartSvg({ title, xMin, xMax, yMin, yMax, xTicks, yTicks, xLabel, yLabel, series, points, pointColor = '#244f3a' }) {
+        const W = 760, H = 300, L = 58, R = 18, T = 18, B = 48;
+        const X = (v) => L + ((v - xMin) / (xMax - xMin)) * (W - L - R);
+        const Y = (v) => T + ((yMax - v) / (yMax - yMin)) * (H - T - B);
+        const grid = yTicks.map(v => '<line x1="' + L + '" y1="' + Y(v) + '" x2="' + (W-R) + '" y2="' + Y(v) + '" class="chart-grid"/><text x="' + (L-10) + '" y="' + (Y(v)+4) + '" text-anchor="end" class="chart-tick">' + esc(num(v)) + '</text>').join('');
+        const xaxis = xTicks.map(v => '<line x1="' + X(v) + '" y1="' + T + '" x2="' + X(v) + '" y2="' + (H-B) + '" class="chart-grid chart-grid-v"/><text x="' + X(v) + '" y="' + (H-B+20) + '" text-anchor="middle" class="chart-tick">' + esc(num(v)) + '</text>').join('');
+        const lines = series.map(s => {
+          const pts = s.values.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+          const path = pts.map((p,i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1)).join(' ');
+          return '<path d="' + path + '" class="chart-reference" stroke="' + s.color + '"/><text class="chart-line-label" x="' + (W-R-3) + '" y="' + (Y(pts.at(-1)?.y ?? yMin)-5) + '" text-anchor="end" fill="' + s.color + '">' + esc(s.name) + '</text>';
+        }).join('');
+        const dataPath = points.length > 1 ? '<path d="' + points.map((p,i)=>(i?'L':'M')+X(p.x).toFixed(1)+' '+Y(p.y).toFixed(1)).join(' ') + '" class="chart-data-line"/>' : '';
+        const dots = points.map(p => '<circle cx="' + X(p.x) + '" cy="' + Y(p.y) + '" r="5" class="chart-dot" fill="' + (p.color || pointColor) + '"><title>' + esc(p.label || (num(p.x) + ': ' + num(p.y))) + '</title></circle>').join('');
+        return '<div class="chart-scroll"><svg class="growth-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(title) + '"><title>' + esc(title) + '</title>' + grid + xaxis + '<line x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + (H-B) + '" class="chart-axis"/><line x1="' + L + '" y1="' + (H-B) + '" x2="' + (W-R) + '" y2="' + (H-B) + '" class="chart-axis"/>' + lines + dataPath + dots + '<text x="' + ((L+W-R)/2) + '" y="' + (H-8) + '" text-anchor="middle" class="chart-axis-label">' + esc(xLabel) + '</text><text transform="translate(15 ' + ((T+H-B)/2) + ') rotate(-90)" text-anchor="middle" class="chart-axis-label">' + esc(yLabel) + '</text></svg></div>';
+      }
+      async function loadGrowthCharts() {
+        if (page !== 'history' || !$('#growthCharts')) return;
+        const all = records.filter(r => r.alias === historyAlias).sort((a,b)=>a.date.localeCompare(b.date));
+        if (!all.length) return;
+        const sex = all.at(-1).sex;
+        const box = $('#growthCharts');
+        try {
+          const response = await fetch('/api/references?sex=' + encodeURIComponent(sex));
+          if (!response.ok) throw Error();
+          const ref = await response.json();
+          if (page !== 'history' || !$('#growthCharts')) return;
+          const heightSeries = [
+            { name: '-3 SD', color: '#c65c53', values: ref.heightForAge.map((r,i)=>({x:i,y:r[0]})) },
+            { name: '-2 SD', color: '#d58b42', values: ref.heightForAge.map((r,i)=>({x:i,y:r[1]})) },
+            { name: '+3 SD', color: '#4e8b62', values: ref.heightForAge.map((r,i)=>({x:i,y:r[2]})) },
+          ];
+          const heightPoints = all.map(r=>({x:r.age,y:r.height,label:r.date+' · '+r.age+' bln · '+num(r.height)+' cm'}));
+          const latest = all.at(-1);
+          const lying = latest.age < 24;
+          const weightTable = lying ? ref.weightForLength : ref.weightForHeight;
+          const base = lying ? 45 : 65;
+          const weightSeries = [
+            { name: '-3 SD', color: '#c65c53', values: weightTable.map((r,i)=>({x:base+i*.5,y:r[0]})) },
+            { name: '-2 SD', color: '#d58b42', values: weightTable.map((r,i)=>({x:base+i*.5,y:r[1]})) },
+            { name: '+1 SD', color: '#4e8b62', values: weightTable.map((r,i)=>({x:base+i*.5,y:r[2]})) },
+            { name: '+2 SD', color: '#4c80a1', values: weightTable.map((r,i)=>({x:base+i*.5,y:r[3]})) },
+            { name: '+3 SD', color: '#8a70a9', values: weightTable.map((r,i)=>({x:base+i*.5,y:r[4]})) },
+          ];
+          const weightPoints = all.filter(r => (r.age < 24) === lying).map(r=>({x:r.height,y:r.weight,label:r.date+' · '+num(r.height)+' cm · '+num(r.weight)+' kg'}));
+          const xMaxWeight = base + (weightTable.length-1)*.5;
+          const yMaxWeight = Math.ceil(Math.max(...weightTable.map(r=>r[4]))/5)*5;
+          const muacPoints = all.filter(r=>r.age>=6 && Number.isFinite(r.muac)).map(r=>({x:r.age,y:r.muac,label:r.date+' · '+num(r.muac)+' cm',color:r.muac<11.5?'#c65c53':r.muac<12.5?'#d58b42':'#4e8b62'}));
+          const muacSeries = [
+            {name:'11.5 cm',color:'#c65c53',values:[{x:6,y:11.5},{x:59,y:11.5}]},
+            {name:'12.5 cm',color:'#4e8b62',values:[{x:6,y:12.5},{x:59,y:12.5}]},
+          ];
+          box.innerHTML = '<div class="chart-heading"><div><span class="eyebrow">' + t('GRAFIK PERTUMBUHAN', 'GROWTH CHARTS') + '</span><h2>' + t('Lihat perubahan dari waktu ke waktu', 'See changes over time') + '</h2><p>' + t('Titik menunjukkan hasil pengukuran yang tersimpan. Garis berwarna adalah batas rujukan antropometri.', 'Dots show saved measurements. Coloured lines are anthropometric reference thresholds.') + '</p></div></div>' +
+            '<div class="chart-grid-wrap"><article class="chart-card"><h3>' + t('Panjang/tinggi menurut umur', 'Length/height for age') + '</h3><p>' + t('Acuan -3 SD, -2 SD dan +3 SD · usia 0–59 bulan', 'Reference -3 SD, -2 SD and +3 SD · age 0–59 months') + '</p>' + chartSvg({title:t('Panjang atau tinggi menurut umur','Length or height for age'),xMin:0,xMax:59,yMin:40,yMax:125,xTicks:[0,12,24,36,48,59],yTicks:[40,60,80,100,120],xLabel:t('Umur (bulan)','Age (months)'),yLabel:t('Panjang/tinggi (cm)','Length/height (cm)'),series:heightSeries,points:heightPoints}) + '</article>' +
+            '<article class="chart-card"><h3>' + t('Berat menurut panjang/tinggi', 'Weight for length/height') + '</h3><p>' + t((lying?'Panjang telentang':'Tinggi berdiri') + ' · titik dari jenis pengukuran yang sama', (lying?'Recumbent length':'Standing height') + ' · points use the same measurement type') + '</p>' + chartSvg({title:t('Berat menurut panjang atau tinggi','Weight for length or height'),xMin:base,xMax:xMaxWeight,yMin:0,yMax:yMaxWeight,xTicks:Array.from({length:Math.floor((xMaxWeight-base)/10)+1},(_,i)=>base+i*10).concat([xMaxWeight]).filter((v,i,a)=>a.indexOf(v)===i),yTicks:Array.from({length:yMaxWeight/5+1},(_,i)=>i*5),xLabel:t('Panjang/tinggi (cm)','Length/height (cm)'),yLabel:t('Berat (kg)','Weight (kg)'),series:weightSeries,points:weightPoints}) + '</article>' +
+            '<article class="chart-card"><h3>' + t('Tren LILA', 'MUAC trend') + '</h3><p>' + t('Ambang skrining untuk usia 6–59 bulan · bukan kurva z-score', 'Screening thresholds for ages 6–59 months · not a z-score curve') + '</p>' + (muacPoints.length ? chartSvg({title:t('Tren LILA','MUAC trend'),xMin:6,xMax:59,yMin:9,yMax:17,xTicks:[6,12,24,36,48,59],yTicks:[9,11,11.5,12.5,14,16],xLabel:t('Umur (bulan)','Age (months)'),yLabel:t('LILA (cm)','MUAC (cm)'),series:muacSeries,points:muacPoints}) : '<div class="chart-empty">' + t('Belum ada catatan LILA. Masukkan saat pengukuran anak usia 6–59 bulan.', 'No MUAC records yet. Add it when measuring a child aged 6–59 months.') + '</div>') + '</article></div><p class="chart-disclaimer">' + t('Grafik ini adalah alat bantu edukasi dan skrining. Untuk pencatatan resmi, plot hasil pada Buku KIA/KMS dan minta konfirmasi petugas kesehatan. Data disimpan di browser perangkat ini.', 'These charts are educational screening aids. For official records, plot measurements in the child health record and ask a health worker to confirm the result. Data is stored in this device browser.') + '</p>';
+        } catch {
+          box.innerHTML = '<div class="panel"><p>' + t('Grafik rujukan belum dapat dimuat. Pastikan server Node.js berjalan.', 'Reference charts could not be loaded. Make sure the Node.js server is running.') + '</p></div>';
+        }
+      }
+      function history() {
+        const names = aliases();
+        if (!names.includes(historyAlias)) historyAlias = names[0] || '';
+        const list = records
+          .filter((r) => r.alias === historyAlias)
+          .sort((a, b) => b.date.localeCompare(a.date));
+        let html = pageHead(
+          'history',
+          t('Pemantauan pertumbuhan', 'Growth log'),
+          t(
+            'Bandingkan hasil pengukuran anak dari waktu ke waktu. Catatan disimpan di browser perangkat ini.',
+            'Compare measurements over time. Records are saved in this browser on this device.',
+          ),
+        );
+        if (!list.length)
+          return (
+            html +
+            '<div class="panel empty"><span class="tileicon moss">' +
+            icon('chart', 26) +
+            '</span><h2>' +
+            t('Mulai pemantauan anak', 'Start child monitoring') +
+            '</h2><p>' +
+            t(
+              'Catat berat badan, panjang/tinggi dan LILA (untuk usia 6–59 bulan). Setelah beberapa kali pengukuran, grafik dan peringatan tren akan muncul di sini.',
+              'Record weight, length/height and MUAC (for ages 6–59 months). After several visits, charts and trend alerts will appear here.',
+            ) +
+            '</p>' +
+            btn('calc', t('Tambah pengukuran pertama', 'Add first measurement'), 'calc') +
+            '</div><section class="panel info-strip"><h3>' + t('Untuk orang tua dan kader', 'For parents and health volunteers') + '</h3><p>' + t('Gunakan kode anak, ukur dengan alat yang tepat, catat tanggal sebenarnya, dan bawa Buku KIA saat datang ke Posyandu/Puskesmas.', 'Use a child code, measure with appropriate tools, record the actual date and bring the child health record to Posyandu/health centre.') + '</p></section></div>'
+          );
+        html +=
+          '<section class="panel"><div class="logtop">' +
+          label(
+            t('Pilih anak', 'Choose child'),
+            '<select id="childFilter">' +
+              names.map((n) => option(n, n, historyAlias)).join('') +
+              '</select>',
+          ) +
+          btn('calc', t('Tambah pengukuran', 'Add measurement'), 'plus') +
+          '</div>';
+        const alert = growthAlert(list);
+        html += '<div class="growth-alert ' + alert.level + '"><strong>' + alert.title + '</strong><p>' + alert.text + '</p></div>';
+        if (list.length > 1) {
+          const [now, prev] = list;
+          const delta = (n) => (n > 0 ? '+' : '') + num(n);
+          html +=
+            '<div class="summaryband"><strong>' +
+            t('Perubahan sejak ', 'Change since ') +
+            esc(prev.date) +
+            '</strong><span>' +
+            delta(now.weight - prev.weight) +
+            ' kg</span><span>' +
+            delta(now.height - prev.height) +
+            ' cm</span></div>';
+        }
+        html +=
+          '<div class="tablewrap" tabindex="0"><table><thead><tr>' +
+          [
+            t('Tanggal', 'Date'),
+            t('Umur (bln)', 'Age (mo)'),
+            t('Berat', 'Weight'),
+            t('Panjang/tinggi', 'Length/height'),
+            t('PB/TB menurut umur', 'Length/height for age'),
+            t('BB menurut PB/TB', 'Weight for length/height'),
+            t('LILA', 'MUAC'),
+            t('Skrining LILA', 'MUAC screening'),
+            t('Tindakan', 'Action'),
+          ]
+            .map((v) => '<th>' + v + '</th>')
+            .join('') +
+          '</tr></thead><tbody>' +
+          list
+            .map(
+              (r) =>
+                '<tr><td>' +
+                esc(r.date) +
+                '</td><td>' +
+                r.age +
+                '</td><td>' +
+                num(r.weight) +
+                ' kg</td><td>' +
+                num(r.height) +
+                ' cm</td><td>' +
+                statusText(r.heightStatus) +
+                '</td><td>' +
+                statusText(r.weightStatus) +
+                '</td><td>' + (Number.isFinite(r.muac) ? num(r.muac) + ' cm' : '—') + '</td><td>' + statusText(r.muacStatus || (r.age < 6 ? 'notApplicable' : 'notRecorded')) + '</td><td><button class="textbtn" data-delete="' +
+                esc(r.date) +
+                '">' +
+                t('Hapus', 'Delete') +
+                '</button></td></tr>',
+            )
+            .join('') +
+          '</tbody></table></div></section><div id="growthCharts" class="growth-charts" aria-live="polite"></div>' + source(resources.standards, 'Kemenkes RI · Permenkes No. 2/2020') + source(resources.who, 'WHO · Child Growth Standards') + source(resources.muac, 'WHO · MUAC screening for children 6–59 months') + '</div>';
+        return html;
+      }
+      const ages = ['0–5', '6–8', '9–11', '12–23', '24–59'];
+      const feeding = [
+        [
+          ['ASI sesuai kebutuhan', 'Breastfeed on demand'],
+          [
+            'Pada enam bulan pertama, berikan ASI eksklusif bila memungkinkan. Bayi belum memerlukan makanan padat atau air putih.',
+            'Exclusive breastfeeding is recommended for the first six months where possible. Babies do not yet need solids or water.',
+          ],
+          [
+            'Jika bayi sulit menyusu atau beratnya sulit naik, minta petugas mengamati proses menyusu. Bila membutuhkan pengganti ASI, mintalah panduan penyiapan yang aman.',
+            'If feeding is difficult or weight gain is slow, ask a professional to observe a feed. If a breast-milk substitute is needed, ask how to prepare it safely.',
+          ],
+        ],
+        [
+          ['Mulai MPASI yang lembut', 'Start with soft complementary foods'],
+          [
+            'Tawarkan 2–3 kali makan per hari sambil melanjutkan ASI. Mulai dengan beberapa sendok bubur kental yang dilumat halus.',
+            'Offer 2–3 meals a day alongside breastfeeding. Start with a few spoonfuls of thick, well-mashed food.',
+          ],
+          [
+            'Contoh satu hidangan: lumat nasi lunak, telur matang dan labu bersama sedikit minyak. Tambahkan jumlahnya bertahap sesuai selera anak.',
+            'For one meal, mash soft rice, fully cooked egg and pumpkin with a little oil. Increase the amount gradually as the child shows interest.',
+          ],
+        ],
+        [
+          ['Belajar mengunyah', 'Learning to chew'],
+          [
+            'Tawarkan 3–4 kali makan dan 1–2 selingan sesuai kebutuhan. Lanjutkan ASI. Naikkan tekstur perlahan menjadi makanan lembut yang dicincang.',
+            'Offer 3–4 meals and 1–2 snacks as needed. Continue breastfeeding. Gradually move to soft, finely chopped food.',
+          ],
+          [
+            'Coba nasi tim dengan ikan tanpa duri, tahu dan wortel lunak. Dudukkan anak tegak dan dampingi selama makan.',
+            'Try soft rice with deboned fish, tofu and tender carrot. Sit your child upright and stay beside them while they eat.',
+          ],
+        ],
+        [
+          ['Makan bersama keluarga', 'Joining family meals'],
+          [
+            'Berikan 3–4 kali makan dan 1–2 selingan sesuai kebutuhan. Lanjutkan ASI sampai usia dua tahun atau lebih. Potong lauk sesuai kemampuan mengunyah.',
+            'Offer 3–4 meals and 1–2 snacks as needed. Continue breastfeeding up to two years or beyond. Cut food to match the child’s chewing ability.',
+          ],
+          [
+            'Pagi: nasi lunak, telur dan tomat. Siang: ikan tanpa duri, nasi dan labu. Malam: ayam suwir halus, tahu, nasi dan wortel. Selingan: pisang matang.',
+            'Breakfast: soft rice, egg and tomato. Lunch: deboned fish, rice and squash. Dinner: finely shredded chicken, tofu, rice and carrot. Snack: ripe banana.',
+          ],
+        ],
+        [
+          ['Susun menu keluarga yang beragam', 'Build variety into family meals'],
+          [
+            'Padukan makanan pokok, lauk hewani, lauk nabati, sayur dan buah sepanjang hari. Sajikan porsi kecil dahulu dan tambah bila anak masih lapar.',
+            'Combine staples, animal protein, legumes, vegetables and fruit across the day. Start with a small serving and offer more if your child is still hungry.',
+          ],
+          [
+            'Pagi: nasi, telur dan bayam. Siang: nasi, ikan kembung tanpa duri dan labu. Malam: nasi, ayam, tempe dan wortel. Selingan: pepaya matang. Tawarkan air putih.',
+            'Breakfast: rice, egg and spinach. Lunch: rice, deboned mackerel and squash. Dinner: rice, chicken, tempeh and carrot. Snack: ripe papaya. Offer drinking water.',
+          ],
+        ],
+      ];
+      let ageTab = 4;
+      function guide() {
+        const row = feeding[ageTab];
+        return (
+          pageHead(
+            'guide',
+            t('Panduan pola makan', 'Family food guide'),
+            t(
+              'Pilih usia anak untuk melihat tekstur makanan, jadwal makan dan ide menu dari bahan yang mudah ditemukan.',
+              'Choose your child’s age for suitable textures, meal routines and ideas using familiar ingredients.',
+            ),
+          ) +
+          '<div class="agebar" aria-label="' +
+          t('Usia anak', 'Child age') +
+          '">' +
+          ages
+            .map(
+              (a, i) =>
+                '<button class="pill" aria-pressed="' +
+                (ageTab === i) +
+                '" data-age="' +
+                i +
+                '">' +
+                a +
+                ' ' +
+                t('bulan', 'months') +
+                '</button>',
+            )
+            .join('') +
+          '</div><section class="guidepanel"><div class="guidephoto shot1" role="img" aria-label="' +
+          t(...photoLabels[1]) +
+          '"></div><div class="guidecopy"><div class="eyebrow">' +
+          ages[ageTab] +
+          ' ' +
+          t('BULAN', 'MONTHS') +
+          '</div><h2>' +
+          t(...row[0]) +
+          '</h2><p>' +
+          t(...row[1]) +
+          '</p><p>' +
+          t(...row[2]) +
+          '</p></div></section><div class="panel callout"><h2>' +
+          t('Jika anak mengalami stunting', 'When a child has stunting') +
+          '</h2><p>' +
+          t(
+            'Bawa buku KIA dan catatan makan ke puskesmas untuk mencari penyebabnya. Minta petugas membantu menentukan porsi, frekuensi dan target pemantauan. Untuk anak yang sudah MPASI, utamakan lauk seperti telur matang, ayam atau ikan tanpa duri setiap hari, sesuai kemampuan keluarga.',
+            'Take the child’s health record and a food diary to a clinic to investigate the cause. Ask for help setting portions, meal frequency and a follow-up plan. Once solids have started, offer foods such as fully cooked eggs, chicken or deboned fish daily, according to your family’s means.',
+          ) +
+          '</p><p>' +
+          t(
+            'Cuci tangan sebelum memasak, berikan makanan dengan sabar dan perhatikan tanda kenyang. Menu untuk anak dengan wasting berat perlu arahan langsung dari tenaga kesehatan.',
+            'Wash hands before cooking, offer food patiently and watch for signs of fullness. A child with severe wasting needs an individual feeding plan from a health professional.',
+          ) +
+          '</p>' +
+          btn('budget', t('Hitung biaya menu', 'Estimate meal cost'), 'wallet', true) +
+          btn('pmt', t('Panduan PMT lokal', 'Local food support'), 'bowl', true) +
+          '</div>' +
+          source(resources.who, 'WHO · Infant and young child feeding') +
+          '</div>'
+        );
+      }
+      let pmtTab = 'balita';
+      function pmt() {
+        const isChild = pmtTab === 'balita';
+        const childContent = '<div class="pmt-grid"><article class="pmt-card"><span class="eyebrow">' + t('BALITA 6–59 BULAN', 'CHILDREN 6–59 MONTHS') + '</span><h2>' + t('Makanan lokal, gizi beragam', 'Local foods, varied nutrition') + '</h2><p>' + t('Contoh menu pendamping yang dapat disesuaikan dengan usia, tekstur, kebutuhan dan bahan yang tersedia.', 'Examples of supplementary meals that can be adapted to age, texture, needs and local availability.') + '</p><ul><li><b>' + t('Nasi tim ikan kembung dan labu', 'Soft rice with mackerel and pumpkin') + '</b><span>' + t('Sumber protein hewani, energi dan sayuran.', 'Provides animal protein, energy and vegetables.') + '</span></li><li><b>' + t('Telur matang, tahu dan bayam', 'Cooked egg, tofu and spinach') + '</b><span>' + t('Kombinasi protein hewani dan nabati.', 'Combines animal and plant protein.') + '</span></li><li><b>' + t('Ubi kukus, tempe dan pepaya', 'Steamed sweet potato, tempeh and papaya') + '</b><span>' + t('Bahan lokal yang mudah ditemukan dan disiapkan.', 'Accessible local ingredients that are easy to prepare.') + '</span></li></ul></article><article class="pmt-card"><span class="eyebrow">' + t('CARA MENYAJIKAN', 'HOW TO SERVE') + '</span><h2>' + t('Sesuaikan dengan usia', 'Adapt to age') + '</h2><ul><li><b>6–8 bulan</b><span>' + t('Tekstur lumat kental, mulai dari porsi kecil; lanjutkan ASI.', 'Thick mashed texture, start with small portions; continue breastfeeding.') + '</span></li><li><b>9–11 bulan</b><span>' + t('Makanan cincang lembut dan finger food aman sesuai kemampuan.', 'Soft chopped foods and safe finger foods as development allows.') + '</span></li><li><b>12–59 bulan</b><span>' + t('Makanan keluarga dengan potongan sesuai kemampuan mengunyah.', 'Family foods cut to match chewing ability.') + '</span></li></ul><p class="helper">' + t('Hindari makanan keras/bulat yang berisiko tersedak. Pastikan telur, ikan dan daging matang sempurna serta ikan bebas duri.', 'Avoid hard or round choking hazards. Cook eggs, fish and meat thoroughly and remove all fish bones.') + '</p></article></div><div class="panel callout"><h2>' + t('Kapan PMT diberikan?', 'When is supplementary feeding used?') + '</h2><p>' + t('PMT program bukan sekadar camilan untuk semua anak. Kemenkes mengarahkan PMT pangan lokal bagi balita bermasalah gizi, seperti berat badan tidak naik, berat badan kurang atau gizi kurang, berdasarkan penilaian dan tindak lanjut petugas kesehatan. Konsultasikan porsi, lama pemberian dan pemantauan ke Puskesmas.', 'The PMT programme is not simply a snack for every child. The Ministry of Health directs local-food supplementary feeding to children with nutrition concerns, such as no weight gain, underweight or wasting, based on health-worker assessment and follow-up. Ask the health centre about portions, duration and monitoring.') + '</p>' + btn('history', t('Lihat pemantauan anak', 'View child monitoring'), 'chart', true) + '</div>';
+        const motherContent = '<div class="pmt-grid"><article class="pmt-card"><span class="eyebrow">' + t('IBU HAMIL', 'PREGNANT WOMEN') + '</span><h2>' + t('Pilih bahan yang padat gizi', 'Choose nutrient-dense foods') + '</h2><p>' + t('Padukan makanan pokok, protein hewani, protein nabati, sayur dan buah sesuai kebutuhan serta anjuran bidan atau dokter.', 'Combine staple foods, animal protein, plant protein, vegetables and fruit according to individual needs and advice from a midwife or doctor.') + '</p><ul><li><b>' + t('Nasi atau ubi + telur/ikan', 'Rice or sweet potato + egg/fish') + '</b><span>' + t('Sumber energi dan protein.', 'A source of energy and protein.') + '</span></li><li><b>' + t('Tempe/tahu + sayuran hijau', 'Tempeh/tofu + leafy greens') + '</b><span>' + t('Protein nabati dan mikronutrien.', 'Plant protein and micronutrients.') + '</span></li><li><b>' + t('Pepaya, jambu atau jeruk', 'Papaya, guava or orange') + '</b><span>' + t('Buah lokal sebagai sumber vitamin.', 'Local fruit as a source of vitamins.') + '</span></li></ul></article><article class="pmt-card"><span class="eyebrow">' + t('PENDAMPINGAN KEHAMILAN', 'PREGNANCY CARE') + '</span><h2>' + t('Tetap periksa kehamilan', 'Keep up antenatal visits') + '</h2><ul><li><b>' + t('Periksa kehamilan rutin', 'Attend routine antenatal care') + '</b><span>' + t('Bawa Buku KIA dan sampaikan bila nafsu makan turun atau berat sulit naik.', 'Bring the child and maternal health record and mention poor appetite or difficulty gaining weight.') + '</span></li><li><b>' + t('Tablet tambah darah', 'Iron supplementation') + '</b><span>' + t('Minum TTD/MMS sesuai petunjuk tenaga kesehatan.', 'Take iron/micronutrient supplements as directed by a health professional.') + '</span></li><li><b>' + t('PMT untuk risiko KEK', 'PMT for chronic energy deficiency risk') + '</b><span>' + t('Minta petugas menilai status gizi ibu dan menentukan apakah program PMT diperlukan.', 'Ask a health worker to assess maternal nutrition and determine whether PMT is needed.') + '</span></li></ul></article></div><div class="panel callout"><h2>' + t('PMT ibu hamil sesuai hasil penilaian', 'Pregnancy PMT follows assessment') + '</h2><p>' + t('PMT pangan lokal ditujukan antara lain bagi ibu hamil dengan kondisi kurang energi kronis atau berisiko KEK. Kebutuhan dan bentuk makanan perlu ditentukan bersama petugas Puskesmas; jangan mengganti TTD atau pemeriksaan kehamilan dengan PMT.', 'Local-food PMT is intended in part for pregnant women with chronic energy deficiency or at risk of it. Needs and food plans should be decided with the health centre; do not replace iron supplements or antenatal care with PMT.') + '</p>' + btn('consult', t('Siapkan pertanyaan konsultasi', 'Prepare a consultation question'), 'talk', true) + '</div>';
+        return pageHead('pmt', t('PMT berbahan pangan lokal', 'Local food supplementary support'), t('Panduan ide makanan untuk balita dan ibu hamil. Gunakan sebagai bahan diskusi dengan petugas kesehatan, bukan resep terapi mandiri.', 'Food ideas for children and pregnant women. Use this as a discussion guide with health workers, not as a self-treatment prescription.')) + '<div class="pmt-tabs" role="group" aria-label="' + t('Pilih kelompok', 'Choose a group') + '"><button class="pill" data-pmt="balita" aria-pressed="' + isChild + '">' + t('Balita', 'Children') + '</button><button class="pill" data-pmt="bumil" aria-pressed="' + !isChild + '">' + t('Ibu hamil', 'Pregnant women') + '</button></div>' + (isChild ? childContent : motherContent) + '<section class="panel cadre-panel"><div class="paneltitle">' + icon('book') + '<h2>' + t('Catatan untuk kader Posyandu', 'Notes for Posyandu volunteers') + '</h2></div><p>' + t('Catat tanggal dan hasil ukur yang benar, gunakan kode anak bila memakai perangkat bersama, plot pada Buku KIA/KMS, sampaikan hasil yang perlu ditindaklanjuti kepada petugas, dan jangan menetapkan diagnosis hanya dari aplikasi.', 'Record the actual date and measurements, use a child code on shared devices, plot results in the child health record, refer concerning results to a health worker and do not diagnose from the app alone.') + '</p></section>' + source(resources.pmt, 'Kemenkes RI · Kepdirjen Kesprimkom No. HK.02.02/B/576/2025') + source(resources.kia, 'Kemenkes RI · Buku KIA 2024') + '</div>';
+      }
+
+      // Kuantitas per porsi menggunakan berat bahan mentah yang dapat dimakan.
+      const ingredients = {
+        rice: ['Beras', 'Rice', 'g', 1000, 16000],
+        egg: ['Telur', 'Egg', 'pc', 1, 2400],
+        tofu: ['Tahu', 'Tofu', 'g', 1000, 14000],
+        spinach: ['Bayam', 'Spinach', 'g', 250, 3500],
+        oil: ['Minyak', 'Cooking oil', 'ml', 1000, 20000],
+        papaya: ['Pepaya', 'Papaya', 'g', 1000, 10000],
+        fish: ['Ikan kembung tanpa duri', 'Deboned mackerel', 'g', 1000, 44000],
+        squash: ['Labu kuning', 'Pumpkin', 'g', 1000, 12000],
+        banana: ['Pisang', 'Banana', 'g', 1000, 16000],
+        chicken: ['Daging ayam tanpa tulang', 'Boneless chicken', 'g', 1000, 48000],
+        tempeh: ['Tempe', 'Tempeh', 'g', 500, 9000],
+        carrot: ['Wortel', 'Carrot', 'g', 1000, 16000],
+      };
+      const meals = [
+        [
+          ['Nasi telur, tahu & bayam', 'Rice, egg, tofu & spinach'],
+          { rice: 40, egg: 1, tofu: 25, spinach: 20, oil: 5, papaya: 50 },
+        ],
+        [
+          ['Nasi ikan kembung & labu', 'Rice, mackerel & pumpkin'],
+          { rice: 40, fish: 45, squash: 30, oil: 5, banana: 50 },
+        ],
+        [
+          ['Nasi ayam, tempe & wortel', 'Rice, chicken, tempeh & carrot'],
+          { rice: 40, chicken: 35, tempeh: 20, carrot: 25, oil: 5, papaya: 50 },
+        ],
+      ];
+      let mealIndex = 0,
+        servings = 1;
+      const prices = Object.fromEntries(Object.entries(ingredients).map(([k, v]) => [k, v[4]]));
+      function qty(amount, unit) {
+        return num(amount) + ' ' + (unit === 'pc' ? t('butir', amount === 1 ? 'egg' : 'eggs') : unit);
+      }
+      function budget() {
+        const [name, items] = meals[mealIndex];
+        return (
+          pageHead(
+            'budget',
+            t('Anggaran makanan sehat', 'Healthy meal budget'),
+            t(
+              'Contoh biaya satu kali makan untuk anak usia 2–5 tahun. Sesuaikan harga dengan pasar sekitar dan porsi dengan kebutuhan anak.',
+              'Example cost of one meal for children aged 2–5. Adjust the prices to your local market and the portion to your child’s needs.',
+            ),
+          ) +
+          '<section class="panel"><div class="budgethead">' +
+          label(
+            t('Pilih contoh menu', 'Choose a sample meal'),
+            '<select id="meal">' +
+              meals.map(([title], i) => option(String(i), t(...title), String(mealIndex))).join('') +
+              '</select>',
+          ) +
+          label(
+            t('Jumlah porsi', 'Servings'),
+            '<input id="servings" type="number" min="1" max="50" step="1" required value="' +
+              esc(servings) +
+              '">',
+          ) +
+          '</div><h2>' +
+          t(...name) +
+          '</h2><p class="helper">' +
+          t(
+            'Harga awal adalah contoh, bukan harga pasar terkini. Ubah harga satuan untuk menghitung biaya bahan yang terpakai, di luar gas dan ongkos belanja.',
+            'Starting prices are examples. Edit each unit price to calculate the cost of ingredients used, excluding fuel and shopping costs.',
+          ) +
+          '</p><div class="tablewrap" tabindex="0"><table><thead><tr>' +
+          [
+            t('Bahan', 'Ingredient'),
+            t('Jumlah untuk semua porsi', 'Amount for all servings'),
+            t('Harga satuan (Rp)', 'Unit price (Rp)'),
+            t('Biaya bahan', 'Ingredient cost'),
+          ]
+            .map((v) => '<th>' + v + '</th>')
+            .join('') +
+          '</tr></thead><tbody>' +
+          Object.entries(items)
+            .map(([k]) => {
+              const [id, en, unit, base] = ingredients[k];
+              return (
+                '<tr><td>' +
+                t(id, en) +
+                '</td><td id="qty-' +
+                k +
+                '"></td><td><div class="unitprice"><input type="number" class="price" data-price="' +
+                k +
+                '" value="' +
+                esc(prices[k]) +
+                '" min="0" max="10000000" step="1" required aria-label="' +
+                t('Harga ', 'Price for ') +
+                t(id, en) +
+                '"><small>/ ' +
+                qty(base, unit) +
+                '</small></div></td><td id="cost-' +
+                k +
+                '"></td></tr>'
+              );
+            })
+            .join('') +
+          '</tbody></table></div><div class="summaryband totals" aria-live="polite" id="totals"></div></section><p class="source">' +
+          t(
+            'Tips hemat: pilih sayuran musiman dan masak bahan dasar bersama keluarga. Biaya di tabel adalah bagian bahan yang dimakan; uang belanja awal bisa lebih besar jika membeli satu kemasan penuh.',
+            'Budget tip: choose seasonal vegetables and cook staples for the family together. The table prices only the amount used. Buying a whole pack may cost more up front.',
+          ) +
+          '</p></div>'
+        );
+      }
+      function updateBudget() {
+        let total = 0;
+        let valid = $('#servings').checkValidity();
+        const n = Number($('#servings').value);
+        servings = $('#servings').value;
+        for (const [k, amount] of Object.entries(meals[mealIndex][1])) {
+          const p = $('[data-price="' + k + '"]');
+          prices[k] = p.value;
+          const ok = p.checkValidity() && $('#servings').checkValidity();
+          valid = valid && ok;
+          const ing = ingredients[k];
+          const cost = (Number(p.value) * amount * n) / ing[3];
+          total += cost;
+          $('#qty-' + k).textContent = $('#servings').checkValidity() ? qty(amount * n, ing[2]) : '—';
+          $('#cost-' + k).textContent = ok ? rp(cost) : '—';
+        }
+        $('#totals').innerHTML = valid
+          ? '<div><small>' +
+            t('Total semua porsi', 'Total for all servings') +
+            '</small><strong>' +
+            rp(total) +
+            '</strong></div><div><small>' +
+            t('Per porsi', 'Per serving') +
+            '</small><strong>' +
+            rp(total / n) +
+            '</strong></div>'
+          : '<p>' +
+            t(
+              'Isi jumlah porsi 1–50 dan semua harga dengan angka bulat 0–10.000.000.',
+              'Enter 1–50 servings and whole-number prices from 0 to 10,000,000.',
+            ) +
+            '</p>';
+      }
+      let consultDraft = { topic: 'growth', question: '', phone: '' };
+      const consultTopics = {
+        growth: ['Pertumbuhan anak', 'Child growth'],
+        food: ['Pola makan atau MPASI', 'Meals or complementary feeding'],
+        micro: ['Zat gizi mikro', 'Micronutrients'],
+        weight: ['Berat badan anak', 'Child weight'],
+      };
+      function consult() {
+        const d = consultDraft;
+        return (
+          pageHead(
+            'consult',
+            t('Konsultasi gizi', 'Nutrition consultation'),
+            t(
+              'Susun pesan untuk petugas gizi atau puskesmas langganan Anda. Anda dapat memeriksa dan mengirimnya sendiri melalui WhatsApp.',
+              'Prepare a message for your nutrition professional or clinic. You can review and send it yourself through WhatsApp.',
+            ),
+          ) +
+          '<div class="split"><section class="panel"><div class="paneltitle">' +
+          icon('talk') +
+          '<h2>' +
+          t('Siapkan pesan', 'Prepare a message') +
+          '</h2></div><form id="consultForm" class="stack">' +
+          label(
+            t('Topik konsultasi', 'Consultation topic'),
+            '<select name="topic">' +
+              Object.entries(consultTopics)
+                .map(([k, v]) => option(k, t(...v), d.topic))
+                .join('') +
+              '</select>',
+          ) +
+          label(
+            t('Apa yang ingin ditanyakan?', 'What would you like to ask?'),
+            '<textarea name="question" required maxlength="1200" rows="4" placeholder="' +
+              t(
+                'Misalnya, bagaimana menambah variasi lauk untuk anak saya?',
+                'For example, how can I offer my child a wider range of protein foods?',
+              ) +
+              '">' +
+              esc(d.question) +
+              '</textarea>',
+          ) +
+          label(
+            t('Nomor WhatsApp layanan (opsional)', 'Clinic WhatsApp number (optional)'),
+            '<input type="tel" name="phone" value="' +
+              esc(d.phone) +
+              '" placeholder="+62…" maxlength="25"><small>' +
+              t(
+                'Gunakan nomor resmi yang Anda kenal. Jika kosong, pilih kontak di WhatsApp.',
+                'Use a verified number you know. Leave blank to choose a contact in WhatsApp.',
+              ) +
+              '</small>',
+          ) +
+          '<div class="actions"><button class="btn primary" type="submit">' +
+          icon('talk', 18) +
+          t('Buka WhatsApp', 'Open WhatsApp') +
+          '</button><button type="button" id="copyMsg" class="btn secondary">' +
+          icon('copy', 16) +
+          t('Salin pesan', 'Copy message') +
+          '</button></div></form></section><aside class="panel consultSide"><span class="tileicon moss">' +
+          icon('pin', 25) +
+          '</span><h2>' +
+          t('Kunjungi puskesmas', 'Visit a health centre') +
+          '</h2><p>' +
+          t(
+            'Bawa buku KIA, catatan berat dan tinggi, serta contoh makanan yang dikonsumsi anak kemarin. Tanyakan kapan perlu kembali untuk pengukuran ulang.',
+            'Bring the child’s health record, weight and height measurements, and a list of yesterday’s meals. Ask when to return for another measurement.',
+          ) +
+          '</p><a class="inlineLink" rel="noreferrer" target="_blank" href="https://www.google.com/maps/search/?api=1&query=puskesmas">' +
+          t('Cari puskesmas di peta', 'Find a health centre on the map') +
+          '</a><hr><p class="helper">' +
+          t(
+            'Pesan disiapkan di perangkat Anda. WhatsApp menangani pengiriman dan balasan bergantung pada jam layanan penerima.',
+            'The message is composed on your device. WhatsApp handles sending and replies depend on the recipient’s service hours.',
+          ) +
+          '</p></aside></div></div>'
+        );
+      }
+      function capture() {
+        captureCalc();
+        const f = $('#consultForm');
+        if (f) consultDraft = Object.fromEntries(new FormData(f));
+      }
+      function makeMessage() {
+        capture();
+        const q = $('[name=question]');
+        q.setCustomValidity(
+          consultDraft.question.trim() ? '' : t('Tuliskan pertanyaan Anda.', 'Enter your question.'),
+        );
+        if (!q.reportValidity()) return null;
+        return (
+          t('Halo, saya ingin berkonsultasi tentang ', 'Hello, I would like to ask about ') +
+          t(...consultTopics[consultDraft.topic]).toLowerCase() +
+          '.\n\n' +
+          consultDraft.question.trim()
+        );
+      }
+      function sendConsult(e) {
+        e.preventDefault();
+        const msg = makeMessage();
+        if (!msg) return;
+        let phone = consultDraft.phone.replace(/[\s()-]/g, '').replace(/^\+/, '');
+        if (phone.startsWith('0')) phone = '62' + phone.slice(1);
+        const field = $('[name=phone]');
+        field.setCustomValidity(
+          consultDraft.phone.trim() && !/^[1-9]\d{6,14}$/.test(phone)
+            ? t(
+                'Periksa nomor dan sertakan kode negara.',
+                'Check the number and include its country code.',
+              )
+            : '',
+        );
+        if (!field.reportValidity()) return;
+        window.open(
+          'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg),
+          '_blank',
+          'noopener,noreferrer',
+        );
+      }
+      async function copyMsg() {
+        const msg = makeMessage();
+        if (!msg) return;
+        try {
+          await navigator.clipboard.writeText(msg);
+          notify(t('Pesan disalin.', 'Message copied.'));
+        } catch {
+          window.prompt(t('Salin pesan ini', 'Copy this message'), msg);
+        }
+      }
+      const photoLabels = [
+        ['Semangkuk sayuran dan kacang-kacangan', 'A bowl of vegetables and chickpeas'],
+        [
+          'Nasi dan sayuran disajikan di atas daun pisang',
+          'Rice and vegetables served on a banana leaf',
+        ],
+        ['Pisang dan pepaya di pasar', 'Bananas and papaya at a market'],
+      ];
+      // Amati elemen halaman aktif. Setiap elemen muncul sekali per kunjungan.
+      const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const revealSelector = [
+        '.sectitle',
+        '.feature',
+        '.home-topics > div:first-child',
+        '.topiclist details',
+        '.about',
+        '.guidepanel',
+        '.panel',
+      ].join(', ');
+      let revealObserver;
+      let photoFrame = 0;
+      function moveHeroPhoto() {
+        if (photoFrame || page !== 'home' || motionPreference.matches) return;
+        photoFrame = requestAnimationFrame(() => {
+          photoFrame = 0;
+          const gallery = $('#gallery');
+          if (!gallery || motionPreference.matches) return;
+          const shift = Math.min(16, Math.max(0, window.scrollY * 0.055));
+          gallery.style.setProperty('--photo-shift', shift + 'px');
+        });
+      }
+      window.addEventListener('scroll', moveHeroPhoto, { passive: true });
+
+      function observeSections(animateVisible = false) {
+        revealObserver?.disconnect();
+        if (motionPreference.matches || !('IntersectionObserver' in window)) return;
+
+        revealObserver = new IntersectionObserver((entries, observer) => {
+          const entering = entries.filter((entry) => entry.isIntersecting);
+          entering.forEach(({ target }, index) => {
+            // Batasi jeda agar kartu tetap responsif saat pengguna menggulir cepat.
+            target.style.setProperty('--reveal-delay', Math.min(index, 3) * 55 + 'ms');
+            target.classList.add('section-enter');
+            observer.unobserve(target);
+          });
+        });
+        const fold = document.documentElement.clientHeight;
+        for (const element of document.querySelectorAll(revealSelector)) {
+          if (animateVisible || element.getBoundingClientRect().top >= fold) {
+            revealObserver.observe(element);
+          }
+        }
+      }
+
+      function render() {
+        const previousPage = page;
+        page = route();
+        chrome();
+        const builders = { home, calc: calculator, history, guide, budget, consult, pmt, topics: topicPage, account: accountPage, register: accountPage, login: accountPage };
+        $('#main').innerHTML = builders[page]();
+        if (accountRoutes.includes(page)) bindAccount();
+        if (previousPage && previousPage !== page) {
+          $('#main').firstElementChild.classList.add('page-enter');
+        }
+        observeSections(page === 'home' && previousPage !== page);
+        moveHeroPhoto();
+        if (page === 'calc') {
+          $('#calcForm').onsubmit = calculate;
+          const updateMuacField = () => {
+            const ageValue = Number($('[name=age]').value);
+            $('#muacField').hidden = $('[name=age]').value === '' || ageValue < 6 || ageValue > 59;
+          };
+          updateMuacField();
+          $('#calcForm').oninput = () => {
+            updateMuacField();
+            inFlight++;
+            calcError = '';
+            lastResult = null;
+            captureCalc();
+            $('[name=alias]').setCustomValidity('');
+            $('#measureLabel').textContent = measureLabel();
+            $('#result').innerHTML = resultBox();
+          };
+        }
+        if (page === 'budget') {
+          $('#meal').onchange = (e) => {
+            mealIndex = +e.target.value;
+            render();
+            $('#meal').focus();
+          };
+          $('#servings').oninput = updateBudget;
+          document.querySelectorAll('.price').forEach((el) => (el.oninput = updateBudget));
+          updateBudget();
+        }
+        if (page === 'history') loadGrowthCharts();
+        if (page === 'history' && $('#childFilter'))
+          $('#childFilter').onchange = (e) => {
+            historyAlias = e.target.value;
+            render();
+            $('#childFilter').focus();
+          };
+        if (page === 'consult') {
+          $('#consultForm').onsubmit = sendConsult;
+          $('#consultForm').oninput = (e) => {
+            e.target.setCustomValidity('');
+            capture();
+          };
+          $('#copyMsg').onclick = copyMsg;
+        }
+      }
+      $('#main').addEventListener('click', (e) => {
+        if (page === 'history' && e.target.closest('a[href="#calc"]')) {
+          const latest = records
+            .filter((r) => r.alias === historyAlias)
+            .sort((a, b) => b.date.localeCompare(a.date))[0];
+          formDraft = {
+            alias: latest?.alias || '',
+            date: today(),
+            age: '',
+            sex: latest?.sex || '',
+            weight: '',
+            height: '',
+            muac: '',
+          };
+          lastResult = null;
+          calcError = '';
+        }
+        const s = e.target.closest('[data-slide]');
+        if (s) {
+          slide = +s.dataset.slide;
+          $('#gallery').innerHTML = gallery();
+          $('[data-slide="' + slide + '"]').focus();
+          return;
+        }
+        const a = e.target.closest('[data-age]');
+        if (a) {
+          ageTab = +a.dataset.age;
+          render();
+          $('[data-age="' + ageTab + '"]').focus();
+          return;
+        }
+        const pmtButton = e.target.closest('[data-pmt]');
+        if (pmtButton) {
+          pmtTab = pmtButton.dataset.pmt;
+          render();
+          $('[data-pmt="' + pmtTab + '"]').focus();
+          return;
+        }
+        if (e.target.closest('#saveRecord')) saveRecord();
+        const del = e.target.closest('[data-delete]');
+        if (
+          del &&
+          confirm(t('Hapus pengukuran pada ', 'Delete the measurement from ') + del.dataset.delete + '?')
+        ) {
+          const next = records.filter(
+            (x) => !(x.alias === historyAlias && x.date === del.dataset.delete),
+          );
+          if (!write(historyKey(), next)) {
+            notify(t('Penghapusan gagal.', 'Could not delete the record.'));
+            return;
+          }
+          records = next;
+          render();
+          notify(t('Catatan dihapus.', 'Record deleted.'));
+        }
+      });
+      window.addEventListener('hashchange', () => {
+        authMessage = '';
+        capture();
+        inFlight++;
+        window.scrollTo(0, 0);
+        render();
+        $('#main').focus({ preventScroll: true });
+      });
+      motionPreference.addEventListener('change', () => {
+        document
+          .querySelectorAll('.section-enter, .page-enter')
+          .forEach((el) => el.classList.remove('section-enter', 'page-enter'));
+        observeSections();
+      });
+      const authResult = new URLSearchParams(location.search).get('auth');
+      if (authResult) {
+        window.history.replaceState(null, '', location.pathname + location.hash);
+        if (authResult === 'ok') broadcastAccountChange();
+        else if (Object.hasOwn(authMessages, authResult)) authMessage = authResult;
+      }
+      Promise.all([refreshSession(true), new Promise(resolve => setTimeout(resolve, 850))])
+        .finally(() => $('#loading')?.remove());
+      window.addEventListener('storage', event => {
+        if (event.key === 'tubuh.accountChange') refreshSession();
+      });
+      window.addEventListener('pageshow', event => { if (event.persisted) refreshSession(); });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') refreshSession();
+      });
+    </script>
+  </body>
+</html>

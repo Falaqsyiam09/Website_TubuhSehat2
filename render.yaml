@@ -1,0 +1,10 @@
+# Demo. Untuk menyimpan akun lintas deploy, lihat bagian penyimpanan persisten di README.
+services:
+  - type: web
+    name: tubuhsehat
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeploy: true
