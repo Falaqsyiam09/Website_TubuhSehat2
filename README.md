@@ -38,7 +38,7 @@ Panduan resmi tersedia di [Google OpenID Connect](https://developers.google.com/
 Vercel menjalankan API sebagai fungsi serverless, jadi akun tidak bisa disimpan di SQLite lokal. Project ini memakai PostgreSQL terkelola di Neon untuk akun dan sesi; riwayat pengukuran tetap disimpan di browser pengguna.
 
 1. Buat database PostgreSQL di [Neon](https://neon.tech/) dan salin connection string pooled dari dashboard Neon.
-2. Di Vercel, pilih **Add New → Project**, impor repository GitHub ini, dan deploy dengan pengaturan bawaan. `api/[...path].js` menangani endpoint API; file HTML dan CSS disajikan sebagai aset statis.
+2. Di Vercel, pilih **Add New → Project**, impor repository GitHub ini, dan deploy dengan pengaturan bawaan. `api/[...path].js` menangani endpoint umum; file fungsi di `api/auth/` memetakan rute autentikasi bertingkat. File HTML dan CSS disajikan sebagai aset statis.
 3. Di pengaturan project Vercel, tambahkan Environment Variables:
    - `DATABASE_URL` — connection string Neon (gunakan pooled connection string).
    - `APP_ORIGIN` — URL publik situs, misalnya `https://nama-project.vercel.app`. Untuk domain sendiri, gunakan domain tersebut.
